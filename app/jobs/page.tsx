@@ -7,7 +7,7 @@ import {
     JobPostingMongoId,
     JobService,
 } from "@/generated"
-import { handleError, useRoles } from "@/util/api-client"
+import { getRoles, handleError } from "@/util/api-client"
 import { faPlus, faSync } from "@fortawesome/free-solid-svg-icons"
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
 import { useCallback, useEffect, useState } from "react"
@@ -20,13 +20,16 @@ export default function Jobs() {
     const [editingPosting, setEditingPosting] =
         useState<Partial<JobPosting> | null>(null)
     const [isSaving, setIsSaving] = useState(false)
-    const roles = useRoles()
-    const isAdmin = roles.includes("ADMIN")
+    const [isAdmin, setIsAdmin] = useState(false)
 
     const fetchPostings = useCallback(async () => {
         setIsLoading(true)
         try {
-            const result = await JobService.getJob()
+            const canManage = (await getRoles()).includes("ADMIN")
+            setIsAdmin(canManage)
+            const result = canManage
+                ? await JobService.getJobAdmin()
+                : await JobService.getJob()
             setPostings(handleError(result))
         } catch (error) {
             console.error("Failed to fetch job postings:", error)
@@ -136,6 +139,9 @@ export default function Jobs() {
                                 <div className={styles.companyName}>
                                     {posting.companyName}
                                 </div>
+                                {posting.expiresOn && (
+                                    <p>Expiration date: {posting.expiresOn}</p>
+                                )}
                                 <p>{posting.jobDescription}</p>
                                 <a
                                     href={posting.applicationUrl}

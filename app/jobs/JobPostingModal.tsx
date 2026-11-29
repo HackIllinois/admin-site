@@ -57,7 +57,7 @@ export default function JobPostingModal({
 
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
-        onSave(posting._id, form)
+        onSave(posting._id, { ...form, expiresOn: form.expiresOn || null })
     }
 
     return (
@@ -141,6 +141,21 @@ export default function JobPostingModal({
                             placeholder="https://example.com/apply"
                             required
                         />
+                    </label>
+
+                    <label>
+                        Expiration date (optional)
+                        <input
+                            type="date"
+                            value={form.expiresOn ?? ""}
+                            onChange={(event) =>
+                                updateField("expiresOn", event.target.value)
+                            }
+                            aria-describedby="job-expiration-help"
+                        />
+                        <small id="job-expiration-help">
+                            Visible through this date in Central Time.
+                        </small>
                     </label>
 
                     <label>
