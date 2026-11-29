@@ -25,7 +25,15 @@ export default function Jobs() {
     const fetchPostings = useCallback(async () => {
         setIsLoading(true)
         try {
-            const canManage = (await getRoles()).includes("ADMIN")
+            const canManage = await getRoles()
+                .then((roles) => roles.includes("ADMIN"))
+                .catch((error) => {
+                    console.error(
+                        "Failed to fetch job posting permissions:",
+                        error,
+                    )
+                    return false
+                })
             setIsAdmin(canManage)
             const result = canManage
                 ? await JobService.getJobAdmin()
