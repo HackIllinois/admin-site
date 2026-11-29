@@ -462,6 +462,10 @@ export type JobPostingCreateRequest = {
     jobTitle: string;
     jobDescription: string;
     applicationUrl: string;
+    /**
+     * Last day visible on the public job board in Central time. Null clears the expiry date.
+     */
+    expiresOn?: string | null;
 };
 
 export type JobPostingMongoId = string;
@@ -2964,7 +2968,7 @@ export type GetJobData = {
 
 export type GetJobResponses = {
     /**
-     * The job postings
+     * The active job postings
      */
     200: Array<JobPosting>;
 };
@@ -2986,6 +2990,22 @@ export type PostJobResponses = {
 };
 
 export type PostJobResponse = PostJobResponses[keyof PostJobResponses];
+
+export type GetJobAdminData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/job/admin/';
+};
+
+export type GetJobAdminResponses = {
+    /**
+     * All job postings
+     */
+    200: Array<JobPosting>;
+};
+
+export type GetJobAdminResponse = GetJobAdminResponses[keyof GetJobAdminResponses];
 
 export type DeleteJobByIdData = {
     body?: never;
