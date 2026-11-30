@@ -15,13 +15,16 @@ import {
     faUsers,
 } from "@fortawesome/free-solid-svg-icons"
 import { usePathname } from "next/navigation"
-import type { NavGroupId } from "./nav-groups"
+import { isRouteActive, type NavGroupId } from "./nav-groups"
+import type { Role } from "@/generated"
+import { hasStaffAccess } from "./staff-access"
 
 export const routes = [
     {
         path: "/admissions",
         group: "people" as NavGroupId,
         name: "Admissions",
+        staffOnly: true,
         icon: faUsers,
     },
     {
@@ -104,11 +107,15 @@ export const routes = [
     },
 ]
 
-export function useRouteOpen() {
+export function accessibleRoutes(roles: Role[]) {
+    return routes.filter((route) => !route.staffOnly || hasStaffAccess(roles))
+}
+
+export function useRouteOpen(roles: Role[]) {
     const pathname = usePathname()
 
-    for (const route of routes) {
-        if (pathname.startsWith(route.path)) {
+    for (const route of accessibleRoutes(roles)) {
+        if (isRouteActive(pathname, route.path)) {
             return route.name
         }
     }

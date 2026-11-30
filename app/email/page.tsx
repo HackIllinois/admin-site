@@ -8,7 +8,8 @@ import {
     NewsletterService,
     NewsletterSubscription,
 } from "@/generated"
-import { handleError } from "@/util/api-client"
+import { handleError, useRoles } from "@/util/api-client"
+import { hasStaffAccess } from "@/util/staff-access"
 import { renderEmailBody, renderEmailPreview } from "@/util/email-template"
 import styles from "./style.module.scss"
 import ImagePicker from "./ImagePicker"
@@ -39,6 +40,7 @@ type SendState =
     | { status: "error"; message: string }
 
 export default function Email() {
+    const canAccessAdmissions = hasStaffAccess(useRoles())
     const [subject, setSubject] = useState("")
     const [body, setBody] = useState("")
     const [assetBaseUrl, setAssetBaseUrl] = useState("")
@@ -67,7 +69,8 @@ export default function Email() {
         sendState.status !== "editing" && sendState.status !== "error"
 
     const registrationSelected = recipientGroup === DEFAULT_EMAIL_GROUP
-    const tagsSelected = recipientGroup === ADMISSION_TAGS_GROUP
+    const tagsSelected =
+        canAccessAdmissions && recipientGroup === ADMISSION_TAGS_GROUP
     const newsletterSelected = !registrationSelected && !tagsSelected
     const selectedNewsletter = newsletters.find(
         (newsletter) =>
@@ -127,8 +130,8 @@ export default function Email() {
     }, [])
 
     useEffect(() => {
-        void loadTagCounts()
-    }, [loadTagCounts])
+        if (tagsSelected) void loadTagCounts()
+    }, [loadTagCounts, tagsSelected])
 
     const toggleTag = (tag: ApplicantTag) => {
         setSelectedTags((current) =>
@@ -342,9 +345,11 @@ export default function Email() {
                         <option value={DEFAULT_EMAIL_GROUP}>
                             registration_submissions
                         </option>
-                        <option value={ADMISSION_TAGS_GROUP}>
-                            Admission tags
-                        </option>
+                        {canAccessAdmissions && (
+                            <option value={ADMISSION_TAGS_GROUP}>
+                                Admission tags
+                            </option>
+                        )}
                         <optgroup label="Newsletter groups">
                             {newsletters.map((newsletter) => (
                                 <option

@@ -7,20 +7,22 @@ import styles from "./NavBar.module.scss"
 // Fix font awesome scaling issue by manually importing css
 import { config } from "@fortawesome/fontawesome-svg-core"
 import { groupRoutes, isRouteActive } from "@/util/nav-groups"
-import { routes } from "@/util/routes"
+import { accessibleRoutes } from "@/util/routes"
+import type { Role } from "@/generated"
 config.autoAddCss = false
 import "../../node_modules/@fortawesome/fontawesome-svg-core/styles.css"
-
-const groups = groupRoutes(routes)
 
 export default function NavBar({
     open,
     onClose,
+    roles,
 }: {
     open: boolean
     onClose: () => void
+    roles: Role[]
 }) {
     const path = usePathname() || ""
+    const groups = groupRoutes(accessibleRoutes(roles))
 
     useEffect(() => {
         if (!open) return
