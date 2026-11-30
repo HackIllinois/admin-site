@@ -1,0 +1,72 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { accessibleRoutes } from "../util/routes"
+import { staffAccess } from "../util/staff-access"
+import type { Role } from "../generated"
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server"
+import { config } from "../middleware"
+
+test("the Admissions link is visible only to staff and admins", () => {
+    const showAdmissions = (roles: Role[]) =>
+        accessibleRoutes(roles).some(({ path }) => path === "/admissions")
+
+    assert.equal(showAdmissions([]), false)
+    assert.equal(
+        showAdmissions(["USER", "ATTENDEE", "MENTOR", "SPONSOR"]),
+        false,
+    )
+    assert.equal(showAdmissions(["USER", "STAFF"]), true)
+    assert.equal(showAdmissions(["ADMIN"]), true)
+})
+
+test("admissions authorizes only a verified staff or admin session", async () => {
+    for (const role of ["STAFF", "ADMIN", "APPLICANT", "MENTOR", "SPONSOR"]) {
+        const access = await staffAccess("session", async (_url, options) => {
+            assert.deepEqual(options?.headers, { cookie: "jwt=session" })
+            assert.equal(options?.cache, "no-store")
+            return Response.json({ roles: ["USER", role] })
+        })
+        assert.equal(
+            access,
+            role === "STAFF" || role === "ADMIN" ? "staff" : "forbidden",
+        )
+    }
+})
+
+test("admissions denies missing, expired, and unverifiable sessions", async () => {
+    assert.equal(
+        await staffAccess(undefined, async () => {
+            assert.fail("Missing sessions should go directly to sign-in")
+        }),
+        "sign-in",
+    )
+    assert.equal(
+        await staffAccess("expired", async () =>
+            Response.json({ error: "TokenExpired" }, { status: 403 }),
+        ),
+        "sign-in",
+    )
+    assert.equal(
+        await staffAccess(
+            "session",
+            async () => new Response(null, { status: 503 }),
+        ),
+        "unavailable",
+    )
+    assert.equal(
+        await staffAccess("session", async () =>
+            Response.json({ roles: "STAFF" }),
+        ),
+        "unavailable",
+    )
+})
+
+test("middleware covers direct admissions routes and leaves email assets public", () => {
+    const protectedRoute = (url: string) =>
+        unstable_doesMiddlewareMatch({ config, nextConfig: {}, url })
+
+    assert.equal(protectedRoute("/admissions"), true)
+    assert.equal(protectedRoute("/admissions/review?id=example"), true)
+    assert.equal(protectedRoute("/email/assets/banner.png"), false)
+    assert.equal(protectedRoute("/account"), false)
+})

@@ -1,0 +1,28 @@
+import { signInUrl, staffAccess } from "@/util/staff-access"
+import { NextRequest, NextResponse } from "next/server"
+
+export async function middleware(request: NextRequest) {
+    const access = await staffAccess(request.cookies.get("jwt")?.value)
+    if (access === "staff") return NextResponse.next()
+
+    if (access === "sign-in") {
+        const destination = signInUrl(request.nextUrl.toString())
+        return NextResponse.redirect(
+            new URL(destination, request.nextUrl.origin),
+        )
+    }
+
+    return new NextResponse(
+        access === "forbidden"
+            ? "Admissions is available to HackIllinois staff."
+            : "Unable to verify staff access. Please try again.",
+        {
+            status: access === "forbidden" ? 403 : 503,
+            headers: { "Cache-Control": "no-store" },
+        },
+    )
+}
+
+export const config = {
+    matcher: "/admissions/:path*",
+}

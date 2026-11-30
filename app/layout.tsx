@@ -1,7 +1,7 @@
 "use client"
 import Header from "@/components/Header/Header"
 import NavBar from "@/components/NavBar/NavBar"
-import { setupClient } from "@/util/api-client"
+import { setupClient, useRoles } from "@/util/api-client"
 import { useRouteOpen } from "@/util/routes"
 import { usePathname } from "next/navigation"
 import { ThemeProvider } from "@mui/material/styles"
@@ -29,7 +29,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         setupClient()
     }, [])
 
-    const routeOpen = useRouteOpen()
+    const roles = useRoles()
+    const routeOpen = useRouteOpen(roles)
 
     const [showNavbar, setShowNavbar] = useState(false)
     const [menuOpen, setMenuOpen] = useState(false)
@@ -59,7 +60,11 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                     )}
                     <div className={styles.shell}>
                         {showNavbar ? (
-                            <NavBar open={menuOpen} onClose={closeMenu} />
+                            <NavBar
+                                open={menuOpen}
+                                onClose={closeMenu}
+                                roles={roles}
+                            />
                         ) : (
                             <></>
                         )}
