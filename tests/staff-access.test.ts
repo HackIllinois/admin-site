@@ -24,6 +24,7 @@ test("admissions authorizes only a verified staff or admin session", async () =>
         const access = await staffAccess("session", async (_url, options) => {
             assert.deepEqual(options?.headers, { cookie: "jwt=session" })
             assert.equal(options?.cache, "no-store")
+            assert.equal(options?.redirect, "manual")
             return Response.json({ roles: ["USER", role] })
         })
         assert.equal(
@@ -45,6 +46,12 @@ test("admissions denies missing, expired, and unverifiable sessions", async () =
             Response.json({ error: "TokenExpired" }, { status: 403 }),
         ),
         "sign-in",
+    )
+    assert.equal(
+        await staffAccess("session", async () =>
+            Response.redirect("https://example.com", 307),
+        ),
+        "unavailable",
     )
     assert.equal(
         await staffAccess(

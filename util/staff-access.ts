@@ -23,7 +23,8 @@ export async function staffAccess(
         const response = await fetchRoles(new URL("/auth/roles/", base), {
             headers: { cookie: `jwt=${session}` },
             cache: "no-store",
-            redirect: "error",
+            // Cloudflare Workers only supports following redirects or handling them manually.
+            redirect: "manual",
         })
         if (response.status === 401) return "sign-in"
         if (response.status === 403) {
