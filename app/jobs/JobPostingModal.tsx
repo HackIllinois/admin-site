@@ -158,6 +158,21 @@ export default function JobPostingModal({
                         />
                     </label>
 
+                    <label>
+                        Last day on board (Central time, optional)
+                        <input
+                            type="date"
+                            value={form.expiresOn ?? ""}
+                            onChange={(event) => {
+                                const expiresOn = event.target.value || null
+                                setForm((current) => ({
+                                    ...current,
+                                    expiresOn,
+                                }))
+                            }}
+                        />
+                    </label>
+
                     <div className={styles.formActions}>
                         {posting._id && (
                             <button

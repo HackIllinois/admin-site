@@ -7,7 +7,7 @@ import {
     JobPostingMongoId,
     JobService,
 } from "@/generated"
-import { handleError, useRoles } from "@/util/api-client"
+import { getRoles, handleError } from "@/util/api-client"
 import { faPlus, faSync } from "@fortawesome/free-solid-svg-icons"
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
 import { useCallback, useEffect, useState } from "react"
@@ -20,20 +20,28 @@ export default function Jobs() {
     const [editingPosting, setEditingPosting] =
         useState<Partial<JobPosting> | null>(null)
     const [isSaving, setIsSaving] = useState(false)
-    const roles = useRoles()
-    const isAdmin = roles.includes("ADMIN")
+    const [isAdmin, setIsAdmin] = useState<boolean | null>(null)
+
+    useEffect(() => {
+        getRoles()
+            .then((roles) => setIsAdmin(roles.includes("ADMIN")))
+            .catch(() => setIsAdmin(false))
+    }, [])
 
     const fetchPostings = useCallback(async () => {
+        if (isAdmin === null) return
         setIsLoading(true)
         try {
-            const result = await JobService.getJob()
+            const result = isAdmin
+                ? await JobService.getJobAdmin()
+                : await JobService.getJob()
             setPostings(handleError(result))
         } catch (error) {
             console.error("Failed to fetch job postings:", error)
         } finally {
             setIsLoading(false)
         }
-    }, [])
+    }, [isAdmin])
 
     useEffect(() => {
         fetchPostings()
@@ -137,6 +145,9 @@ export default function Jobs() {
                                     {posting.companyName}
                                 </div>
                                 <p>{posting.jobDescription}</p>
+                                {isAdmin && posting.expiresOn && (
+                                    <p>Last day on board {posting.expiresOn}</p>
+                                )}
                                 <a
                                     href={posting.applicationUrl}
                                     target="_blank"
