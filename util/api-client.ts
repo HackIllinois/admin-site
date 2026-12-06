@@ -3,6 +3,7 @@ import { client } from "@/generated/client.gen"
 import { RequestResult } from "@hey-api/client-fetch"
 import { useEffect, useState } from "react"
 import { signInUrl } from "@/util/staff-access"
+import { localPreviewEnabled } from "@/util/local-preview"
 
 // If the error provided is an authentication error, authenticate
 function handleAuthErrors(error: unknown): boolean {
@@ -84,13 +85,15 @@ export function getRoles() {
 
 // Hook to fetch roles
 export function useRoles() {
-    const [roles, setRoles] = useState<Role[]>([])
+    const preview = localPreviewEnabled()
+    const [roles, setRoles] = useState<Role[]>(preview ? ["STAFF"] : [])
 
     useEffect(() => {
+        if (preview) return
         getRoles()
             .then(setRoles)
             .catch(() => setRoles([]))
-    }, [])
+    }, [preview])
 
     return roles
 }

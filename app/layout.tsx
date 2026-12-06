@@ -8,6 +8,7 @@ import { ThemeProvider } from "@mui/material/styles"
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google"
 import React, { useCallback, useEffect, useState } from "react"
 import { theme } from "./theme"
+import { localPreviewEnabled } from "@/util/local-preview"
 import "./constants.scss"
 import styles from "./layout.module.scss"
 
@@ -25,9 +26,11 @@ const fontMono = JetBrains_Mono({
 const PAGES_TO_HIDE_NAVBAR: RegExp[] = [/^\/events\/[^/]+\/checkin$/]
 
 export default function Layout({ children }: { children: React.ReactNode }) {
+    const localPreview = localPreviewEnabled()
+
     useEffect(() => {
-        setupClient()
-    }, [])
+        if (!localPreview) setupClient()
+    }, [localPreview])
 
     const roles = useRoles()
     const routeOpen = useRouteOpen(roles)
@@ -64,6 +67,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                                 open={menuOpen}
                                 onClose={closeMenu}
                                 roles={roles}
+                                localPreview={localPreview}
                             />
                         ) : (
                             <></>

@@ -10,6 +10,7 @@ type Props = {
     reimbursement: string
     reviewers: ReviewerRow[]
     addable: UserInfo[]
+    canManageReviewers: boolean
     notes: string
     saving: boolean
     busy: boolean
@@ -74,7 +75,8 @@ export function DecisionCard(props: Props) {
                             >
                                 {reviewerStatus(r.score)}
                             </span>
-                            {canRemoveReviewer(r.score) ? (
+                            {props.canManageReviewers &&
+                            canRemoveReviewer(r.score) ? (
                                 <button
                                     type="button"
                                     className={styles.chipRemove}
@@ -91,24 +93,26 @@ export function DecisionCard(props: Props) {
                             )}
                         </span>
                     ))}
-                    <select
-                        aria-label="Add reviewer"
-                        className={styles.addReviewer}
-                        disabled={disabled}
-                        value=""
-                        onChange={(e) => {
-                            if (e.target.value) {
-                                props.onAddReviewer(e.target.value)
-                            }
-                        }}
-                    >
-                        <option value="">+ Add reviewer</option>
-                        {props.addable.map((u) => (
-                            <option key={u.userId} value={u.userId}>
-                                {u.name}
-                            </option>
-                        ))}
-                    </select>
+                    {props.canManageReviewers ? (
+                        <select
+                            aria-label="Add reviewer"
+                            className={styles.addReviewer}
+                            disabled={disabled}
+                            value=""
+                            onChange={(e) => {
+                                if (e.target.value) {
+                                    props.onAddReviewer(e.target.value)
+                                }
+                            }}
+                        >
+                            <option value="">+ Add admin reviewer</option>
+                            {props.addable.map((u) => (
+                                <option key={u.userId} value={u.userId}>
+                                    {u.name}
+                                </option>
+                            ))}
+                        </select>
+                    ) : null}
                 </div>
             </div>
 

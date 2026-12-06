@@ -4,6 +4,10 @@ export function hasStaffAccess(roles: readonly unknown[]) {
     return roles.includes("STAFF") || roles.includes("ADMIN")
 }
 
+export function hasAdminAccess(roles: readonly unknown[]) {
+    return roles.includes("ADMIN")
+}
+
 export function signInUrl(currentUrl: string, provider = "google") {
     if (process.env.NEXT_PUBLIC_API_URL !== undefined) return "/account"
 

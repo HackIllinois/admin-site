@@ -1,13 +1,61 @@
-import type { Applicant, ApplicantTag } from "@/generated"
+import type {
+    AdmissionDecision,
+    Applicant,
+    ApplicantTag,
+    RegistrationApplicationDraft,
+} from "@/generated"
 import { APPLICANT_TAGS } from "./applicant-tags"
+import {
+    APPLICANT_TRACKS,
+    applicantTrack,
+    type ApplicantTrack,
+} from "./applicant-tracks"
 
 export type TagFilter = "all" | ApplicantTag
+export type TrackFilter = "all" | "unknown" | ApplicantTrack
 export type ReviewerFilter = string // "all", "none", or a reviewer id
+export type BoosterFilter =
+    | "projects"
+    | "bigCompany"
+    | "influencer"
+    | "hackathons"
+
+export type ApplicantBoosterFlags = {
+    projects: boolean
+    bigCompany: boolean
+    influencer: boolean
+    hackathonWinner: boolean
+    fourPlusHackathons: boolean
+    hackathons: boolean
+}
+
+export type ApplicantListRow = Omit<Applicant, "reviewers"> & {
+    reviewers: Array<
+        Applicant["reviewers"][number] & {
+            boosters?: ApplicantBoosterFlags | null
+        }
+    >
+    // null when the applicant's registration could not be loaded
+    track?: ApplicantTrack | null
+}
+
+export const BOOSTER_FILTERS: {
+    value: BoosterFilter
+    label: string
+}[] = [
+    { value: "projects", label: "Projects" },
+    { value: "bigCompany", label: "Big company" },
+    { value: "influencer", label: "Influencer" },
+    { value: "hackathons", label: "Hackathon" },
+]
 
 export type ListFilters = {
     query: string
     reviewer: ReviewerFilter
     tag: TagFilter
+    school?: string | null
+    boosters?: BoosterFilter[]
+    track?: TrackFilter
 }
 
 export type ListStats = {
@@ -35,24 +83,147 @@ function matchesReviewer(row: Applicant, reviewer: ReviewerFilter): boolean {
     return row.reviewers.some((v) => v.reviewerId === reviewer)
 }
 
-function matchesQuery(row: Applicant, query: string): boolean {
-    const q = query.trim().toLowerCase()
-    if (!q) return true
-    return [row.name, row.email, row.school].some((field) =>
-        field.toLowerCase().includes(q),
+function matchesBooster(
+    row: ApplicantListRow,
+    boosters: BoosterFilter[],
+): boolean {
+    if (boosters.length === 0) return true
+    return row.reviewers.some((review) =>
+        boosters.some((booster) => review.boosters?.[booster] === true),
     )
 }
 
-export function filterApplicants(
-    rows: Applicant[],
+// Adds each applicant's track from their registration and admission decision
+export function withTracks<T extends ApplicantListRow>(
+    rows: T[],
+    registrations: RegistrationApplicationDraft[],
+    decisions: AdmissionDecision[],
+): (T & { track: ApplicantTrack | null })[] {
+    const registrationById = new Map(registrations.map((r) => [r.userId, r]))
+    const decisionById = new Map(decisions.map((d) => [d.userId, d]))
+    return rows.map((row) => ({
+        ...row,
+        track: applicantTrack(
+            registrationById.get(row.userId),
+            decisionById.get(row.userId),
+        ),
+    }))
+}
+
+function matchesTrack(row: ApplicantListRow, track: TrackFilter): boolean {
+    if (track === "all") return true
+    if (track === "unknown") return !row.track
+    return row.track === track
+}
+
+export type TrackCounts = Record<TrackFilter, number>
+
+// Counts per track for the rows that pass the reviewer filter
+export function trackCounts(
+    rows: ApplicantListRow[],
+    reviewer: ReviewerFilter,
+): TrackCounts {
+    const byReviewer = rows.filter((r) => matchesReviewer(r, reviewer))
+    const counts = {
+        all: byReviewer.length,
+        unknown: byReviewer.filter((r) => !r.track).length,
+    } as TrackCounts
+    for (const track of APPLICANT_TRACKS) {
+        counts[track] = byReviewer.filter((r) => r.track === track).length
+    }
+    return counts
+}
+
+function normalizeQuery(query: string): string {
+    return query.trim().replace(/\s+/g, " ").toLowerCase()
+}
+
+// Lower is better: 0 = a field starts with the query, 1 = a word in a field
+// starts with it, 2 = it appears anywhere. null = no match.
+function queryRank(row: Applicant, q: string): number | null {
+    let best: number | null = null
+    // Fields can arrive null from the API despite the generated types
+    for (const raw of [row.name, row.email, row.school]) {
+        const field = (raw ?? "").toLowerCase()
+        const index = field.indexOf(q)
+        if (index === -1) continue
+        let rank = 2
+        if (field.startsWith(q)) rank = 0
+        else if (field.split(/[\s@._-]+/).some((w) => w.startsWith(q))) rank = 1
+        if (best === null || rank < best) best = rank
+        if (best === 0) break
+    }
+    return best
+}
+
+export function filterApplicants<T extends ApplicantListRow>(
+    rows: T[],
     filters: ListFilters,
-): Applicant[] {
-    return rows.filter(
-        (r) =>
-            matchesReviewer(r, filters.reviewer) &&
-            matchesQuery(r, filters.query) &&
-            (filters.tag === "all" || r.tag === filters.tag),
-    )
+): T[] {
+    const q = normalizeQuery(filters.query)
+    const ranked: { row: T; rank: number; index: number }[] = []
+    rows.forEach((r, index) => {
+        if (!matchesReviewer(r, filters.reviewer)) return
+        if (filters.tag !== "all" && r.tag !== filters.tag) return
+        if (
+            filters.school &&
+            (r.school ?? "").trim().toLowerCase() !==
+                filters.school.trim().toLowerCase()
+        )
+            return
+        if (!matchesBooster(r, filters.boosters ?? [])) return
+        if (!matchesTrack(r, filters.track ?? "all")) return
+        const rank = q ? queryRank(r, q) : 0
+        if (rank === null) return
+        ranked.push({ row: r, rank, index })
+    })
+    ranked.sort((a, b) => a.rank - b.rank || a.index - b.index)
+    return ranked.map((x) => x.row)
+}
+
+export function schoolOptions(
+    rows: Applicant[],
+): { value: string; label: string }[] {
+    const schools = new Map<string, string>()
+    for (const row of rows) {
+        const school = (row.school ?? "").trim()
+        if (school) {
+            const key = school.toLowerCase()
+            if (!schools.has(key)) schools.set(key, school)
+        }
+    }
+    return [
+        { value: "", label: "All schools" },
+        ...[...schools.values()]
+            .sort((a, b) => a.localeCompare(b))
+            .map((school) => ({ value: school, label: school })),
+    ]
+}
+
+export type HighlightPart = { text: string; match: boolean }
+
+// Splits text into matching and non-matching parts for the search query
+export function highlightParts(
+    text: string | null | undefined,
+    query: string,
+): HighlightPart[] {
+    const value = text ?? ""
+    const q = normalizeQuery(query)
+    if (!q || !value) return value ? [{ text: value, match: false }] : []
+    const lower = value.toLowerCase()
+    const parts: HighlightPart[] = []
+    let start = 0
+    let index = lower.indexOf(q)
+    while (index !== -1) {
+        if (index > start)
+            parts.push({ text: value.slice(start, index), match: false })
+        parts.push({ text: value.slice(index, index + q.length), match: true })
+        start = index + q.length
+        index = lower.indexOf(q, start)
+    }
+    if (start < value.length)
+        parts.push({ text: value.slice(start), match: false })
+    return parts
 }
 
 // Counts per tag for the rows that pass the reviewer filter

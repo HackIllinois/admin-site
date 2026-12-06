@@ -5,12 +5,16 @@ import {
     aiScoreText,
     computeStats,
     filterApplicants,
+    highlightParts,
     reviewerNames,
     reviewerOptions,
+    schoolOptions,
     tagCounts,
+    type ApplicantListRow,
+    type ApplicantBoosterFlags,
 } from "../util/admissions-list"
 
-function row(over: Partial<Applicant>): Applicant {
+function row(over: Partial<ApplicantListRow>): ApplicantListRow {
     return {
         userId: "u1",
         name: "Priya Sharma",
@@ -84,6 +88,55 @@ test("filterApplicants searches name, email and school, ignoring case", () => {
     assert.deepEqual(f("zzz"), [])
 })
 
+test("filterApplicants puts prefix matches first, then word starts", () => {
+    const list = [
+        row({ userId: "contains", name: "Diana Ruiz", email: "d@x.com" }),
+        row({ userId: "word", name: "Ana Mari", email: "z@x.com" }),
+        row({ userId: "prefix", name: "Mariana Lopez", email: "m@x.com" }),
+        row({ userId: "other", name: "Kai Chen", email: "kai@x.com" }),
+    ]
+    const ids = filterApplicants(list, {
+        query: "mari",
+        reviewer: "all",
+        tag: "all",
+    }).map((r) => r.userId)
+    assert.deepEqual(ids, ["prefix", "word"])
+    const ana = filterApplicants(list, {
+        query: "ana",
+        reviewer: "all",
+        tag: "all",
+    }).map((r) => r.userId)
+    assert.deepEqual(ana, ["word", "contains", "prefix"])
+})
+
+test("filterApplicants tolerates null fields from the API", () => {
+    const broken = row({
+        userId: "n",
+        school: null as unknown as string,
+        name: null as unknown as string,
+    })
+    const ids = filterApplicants([broken], {
+        query: "priya",
+        reviewer: "all",
+        tag: "all",
+    }).map((r) => r.userId)
+    assert.deepEqual(ids, ["n"])
+})
+
+test("highlightParts marks every case-insensitive match", () => {
+    assert.deepEqual(highlightParts("Ana Banana", "AN"), [
+        { text: "An", match: true },
+        { text: "a B", match: false },
+        { text: "an", match: true },
+        { text: "an", match: true },
+        { text: "a", match: false },
+    ])
+    assert.deepEqual(highlightParts("UIUC", " "), [
+        { text: "UIUC", match: false },
+    ])
+    assert.deepEqual(highlightParts(null, "x"), [])
+})
+
 test("filterApplicants filters by reviewer, unassigned and tag", () => {
     const f = (reviewer: string, tag: "all" | Applicant["tag"] = "all") =>
         filterApplicants(rows, { query: "", reviewer, tag }).map(
@@ -93,6 +146,67 @@ test("filterApplicants filters by reviewer, unassigned and tag", () => {
     assert.deepEqual(f("none"), ["c"])
     assert.deepEqual(f("r1", "ADMITTED"), ["a"])
     assert.deepEqual(f("all", "REJECTED"), ["c"])
+})
+
+test("filterApplicants combines school and booster filters", () => {
+    const boosters = (
+        flags: Partial<ApplicantBoosterFlags>,
+    ): ApplicantListRow["reviewers"][number]["boosters"] => ({
+        projects: false,
+        bigCompany: false,
+        influencer: false,
+        hackathonWinner: false,
+        fourPlusHackathons: false,
+        hackathons: false,
+        ...flags,
+    })
+    const applicants: ApplicantListRow[] = [
+        row({
+            userId: "projects",
+            school: "UIUC",
+            reviewers: [
+                {
+                    reviewerId: "r1",
+                    name: "Rae Reviewer",
+                    score: 4,
+                    boosters: boosters({ projects: true }),
+                },
+            ],
+        }),
+        row({
+            userId: "hackathons",
+            school: "Purdue University",
+            reviewers: [
+                {
+                    reviewerId: "r2",
+                    name: "Sam Reviewer",
+                    score: 4,
+                    boosters: boosters({ hackathons: true }),
+                },
+            ],
+        }),
+        row({
+            userId: "none",
+            school: "UIUC",
+        }),
+    ]
+    const ids = filterApplicants(applicants, {
+        query: "",
+        reviewer: "all",
+        tag: "all",
+        school: "uiuc",
+        boosters: ["projects", "hackathons"],
+    }).map((applicant) => applicant.userId)
+    assert.deepEqual(ids, ["projects"])
+    assert.deepEqual(
+        filterApplicants(applicants, {
+            query: "",
+            reviewer: "all",
+            tag: "all",
+            boosters: ["projects", "hackathons"],
+        }).map((applicant) => applicant.userId),
+        ["projects", "hackathons"],
+    )
 })
 
 test("filterApplicants does not change its input", () => {
@@ -128,6 +242,22 @@ test("reviewerOptions lists All, Unassigned, then unique reviewers sorted by id,
         { value: "r1", label: "Rae Reviewer" },
         { value: "r2", label: "r2" },
     ])
+})
+
+test("schoolOptions lists unique non-empty schools alphabetically", () => {
+    assert.deepEqual(
+        schoolOptions([
+            row({ school: "UIUC" }),
+            row({ school: "Purdue University" }),
+            row({ school: " uiuc " }),
+            row({ school: "" }),
+        ]),
+        [
+            { value: "", label: "All schools" },
+            { value: "Purdue University", label: "Purdue University" },
+            { value: "UIUC", label: "UIUC" },
+        ],
+    )
 })
 
 test("aiScoreText shows the AI score, a dash when ungraded, and AI failed after a failed grade", () => {

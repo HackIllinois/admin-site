@@ -1,11 +1,23 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { reviewerRows } from "../util/review-reviewers"
+import { assignableAdmins, reviewerRows } from "../util/review-reviewers"
 
 const names = new Map([
     ["a", "Ada"],
     ["b", "Bo"],
 ])
+
+test("assignable admins excludes the current user and already assigned admins", () => {
+    const admins = [
+        { userId: "current", name: "Current Admin", email: "current@example.test" },
+        { userId: "assigned", name: "Assigned Admin", email: "assigned@example.test" },
+        { userId: "available", name: "Available Admin", email: "available@example.test" },
+    ]
+    assert.deepEqual(
+        assignableAdmins(admins, new Set(["assigned"]), "current"),
+        [admins[2]],
+    )
+})
 
 test("reviewerRows shows pending reviewers as null score", () => {
     const rows = reviewerRows(

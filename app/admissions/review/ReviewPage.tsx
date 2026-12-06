@@ -10,7 +10,8 @@ import {
     type ScoreMode,
 } from "@/util/review-decision"
 import { mergeReviewComment, parseReviewComment } from "@/util/review-comment"
-import { reviewerRows } from "@/util/review-reviewers"
+import { assignableAdmins, reviewerRows } from "@/util/review-reviewers"
+import { hasAdminAccess } from "@/util/staff-access"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useCallback, useEffect, useState } from "react"
@@ -146,6 +147,10 @@ export function ReviewPage() {
     }, [data])
 
     const changeReviewer = async (action: () => Promise<void>) => {
+        if (!data || !hasAdminAccess(data.myRoles)) {
+            setSaveError("Only admins can reassign reviewers.")
+            return
+        }
         setBusy(true)
         setSaveError(null)
         try {
@@ -230,7 +235,10 @@ export function ReviewPage() {
     const names = new Map(data.staff.map((u) => [u.userId, u.name]))
     const reviewers = reviewerRows(data.reviewers, names, data.myId)
     const assigned = new Set(reviewers.map((r) => r.reviewerId))
-    const addable = data.staff.filter((u) => !assigned.has(u.userId))
+    const canManageReviewers = hasAdminAccess(data.myRoles)
+    const addable = canManageReviewers
+        ? assignableAdmins(data.admins, assigned, data.myId)
+        : []
 
     return (
         <div className={styles.page}>
@@ -346,6 +354,7 @@ export function ReviewPage() {
                         reimbursement={reimbursement}
                         reviewers={reviewers}
                         addable={addable}
+                        canManageReviewers={canManageReviewers}
                         notes={notes}
                         saving={saving}
                         busy={busy}

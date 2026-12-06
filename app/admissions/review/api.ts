@@ -7,6 +7,7 @@ import {
     type ApplicantTag,
     type ApplicationReviewDetails,
     type RegistrationApplicationDraft,
+    type Role,
     type UserInfo,
 } from "@/generated"
 import { resumeMessage } from "@/util/resume-status"
@@ -21,7 +22,9 @@ export type ReviewData = {
     resumeUrl: string | null
     resumeError: string | null
     staff: UserInfo[]
+    admins: UserInfo[]
     myId: string
+    myRoles: Role[]
 }
 
 type Result<T> = { data?: T; error?: unknown }
@@ -51,17 +54,19 @@ export async function fetchNextId(): Promise<string> {
 }
 
 export async function loadReview(id: string): Promise<ReviewData> {
-    const [registration, details, applicants, staff, me, resume] =
+    const [registration, details, applicants, staff, admins, me, resume] =
         await Promise.all([
             RegistrationService.getRegistrationUseridById({ path: { id } }),
             AdmissionService.getAdmissionReviewById({ path: { id } }),
             AdmissionService.getAdmissionApplicants(),
             AuthService.getAuthRolesListInfoByRole({ path: { role: "STAFF" } }),
+            AuthService.getAuthRolesListInfoByRole({ path: { role: "ADMIN" } }),
             AuthService.getAuthRoles(),
             ResumeService.getResumeDownloadById({ path: { id } }),
         ])
 
     const row = unwrap(applicants).find((a) => a.userId === id)
+    const currentUser = unwrap(me)
     const resumeUrl = resume.error ? null : (resume.data?.url ?? null)
     return {
         id,
@@ -74,7 +79,9 @@ export async function loadReview(id: string): Promise<ReviewData> {
         resumeUrl,
         resumeError: resumeUrl ? null : resumeMessage(resume.response?.status),
         staff: unwrap(staff).userInfo,
-        myId: unwrap(me).id,
+        admins: unwrap(admins).userInfo,
+        myId: currentUser.id,
+        myRoles: currentUser.roles,
     }
 }
 

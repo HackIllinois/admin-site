@@ -1,4 +1,4 @@
-import type { Applicant } from "@/generated"
+import type { Applicant, UserInfo } from "@/generated"
 
 export type ReviewerRow = {
     reviewerId: string
@@ -19,4 +19,15 @@ export function reviewerRows(
         score: r.score,
         isMe: r.reviewerId === myId,
     }))
+}
+
+export function assignableAdmins(
+    admins: UserInfo[],
+    assignedIds: ReadonlySet<string>,
+    myId: string,
+): UserInfo[] {
+    return admins.filter(
+        (admin) =>
+            admin.userId !== myId && !assignedIds.has(admin.userId),
+    )
 }
