@@ -9,9 +9,21 @@ const names = new Map([
 
 test("assignable admins excludes the current user and already assigned admins", () => {
     const admins = [
-        { userId: "current", name: "Current Admin", email: "current@example.test" },
-        { userId: "assigned", name: "Assigned Admin", email: "assigned@example.test" },
-        { userId: "available", name: "Available Admin", email: "available@example.test" },
+        {
+            userId: "current",
+            name: "Current Admin",
+            email: "current@example.test",
+        },
+        {
+            userId: "assigned",
+            name: "Assigned Admin",
+            email: "assigned@example.test",
+        },
+        {
+            userId: "available",
+            name: "Available Admin",
+            email: "available@example.test",
+        },
     ]
     assert.deepEqual(
         assignableAdmins(admins, new Set(["assigned"]), "current"),

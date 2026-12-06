@@ -27,7 +27,6 @@ export function assignableAdmins(
     myId: string,
 ): UserInfo[] {
     return admins.filter(
-        (admin) =>
-            admin.userId !== myId && !assignedIds.has(admin.userId),
+        (admin) => admin.userId !== myId && !assignedIds.has(admin.userId),
     )
 }
