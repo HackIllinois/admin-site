@@ -1,100 +1,108 @@
 import {
+    AdmissionDecision,
+    AdmissionService,
     Event,
     EventService,
+    EventStatistic,
     StatisticLog,
-    StatisticService,
     RegistrationService,
 } from "@/generated"
 import { handleError } from "@/util/api-client"
 
-const PROBES_PER_ROUND = 12
-const SEARCH_ROUNDS = 4
-const TAIL_PAGE_LIMIT = 25
-const MAX_TAIL_PAGES = 5
+/** Max concurrent `/event/attendees/{id}/` requests while building a snapshot. */
+const ATTENDANCE_CONCURRENCY = 10
 
 export interface AttendeeStatsSnapshot {
     latest: StatisticLog | null
     eventLookup: Map<string, Event>
 }
 
-async function logsAfter(after: number, limit = 1): Promise<StatisticLog[]> {
-    const result = await StatisticService.getStatistic({
-        query: { after, limit },
-    })
-    return result.data ?? []
-}
-
-function evenlySpaced(lo: number, hi: number, count: number): number[] {
-    const step = (hi - lo) / count
-    return Array.from({ length: count }, (_, i) => Math.floor(lo + step * i))
-}
-
-function newest(a: StatisticLog, b: StatisticLog | undefined): StatisticLog {
-    return b && b.timestamp > a.timestamp ? b : a
-}
-
 /**
- * Finds the most recent statistic log.
- *
- * `GET /statistic/` returns logs in insertion (oldest-first) order and only
- * supports `after`/`before`/`limit`, so the newest log is located with a
- * parallel k-ary search over `after`.
+ * Runs `fn` over `items` with at most `limit` requests in flight.
  */
-async function findLatestLog(): Promise<StatisticLog | null> {
-    const [first] = await StatisticService.getStatistic({
-        query: { limit: 1 },
-    }).then(handleError)
-    if (!first) return null
-
-    let latest = first
-    let lo = first.timestamp - 1
-    let hi = Math.floor(Date.now() / 1000) + 1
-
-    for (let round = 0; round < SEARCH_ROUNDS && hi - lo > 1; round++) {
-        const probes = evenlySpaced(lo, hi, PROBES_PER_ROUND)
-        const results = await Promise.all(
-            probes.map((probe) => logsAfter(probe)),
-        )
-
-        let lastHit = -1
-        results.forEach(([log], index) => {
-            if (!log) return
-            lastHit = index
-            latest = newest(latest, log)
-        })
-        if (lastHit === -1) break
-
-        lo = probes[lastHit]
-        hi = probes[lastHit + 1] ?? hi
+async function mapWithConcurrency<T, R>(
+    items: T[],
+    limit: number,
+    fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+    const results: R[] = []
+    for (let i = 0; i < items.length; i += limit) {
+        results.push(...(await Promise.all(items.slice(i, i + limit).map(fn))))
     }
-
-    let cursor = lo
-    for (let page = 0; page < MAX_TAIL_PAGES; page++) {
-        const tail = await logsAfter(cursor, TAIL_PAGE_LIMIT)
-        latest = tail.reduce(newest, latest)
-        if (tail.length < TAIL_PAGE_LIMIT) break
-        cursor = latest.timestamp
-    }
-
-    return latest
+    return results
 }
 
 /**
- * Loads the latest statistic snapshot and event metadata for the Attendee Stats page.
+ * Counts decisions and RSVPs exactly like Adonix's `statistic-lib.ts#log`.
+ */
+function summarizeDecisions(
+    decisions: AdmissionDecision[],
+): Pick<StatisticLog, "decision" | "rsvp"> {
+    const count = (pred: (d: AdmissionDecision) => boolean) =>
+        decisions.filter(pred).length
+    const accepted = (d: AdmissionDecision) => d.status === "ACCEPTED"
+
+    return {
+        decision: {
+            accepted: count(accepted),
+            rejected: count((d) => d.status === "REJECTED"),
+            waitlisted: count((d) => d.status === "WAITLISTED"),
+            tbd: count((d) => d.status === "TBD"),
+        },
+        rsvp: {
+            accepted: count((d) => accepted(d) && d.response === "ACCEPTED"),
+            declined: count((d) => accepted(d) && d.response === "DECLINED"),
+            pending: count((d) => accepted(d) && d.response === "PENDING"),
+        },
+    }
+}
+
+/**
+ * Fetches current check-in counts for each event. Events with no attendance
+ * record yet (404) are skipped, matching the logged snapshots.
+ */
+async function loadEventStatistics(events: Event[]): Promise<EventStatistic[]> {
+    const results = await mapWithConcurrency(
+        events,
+        ATTENDANCE_CONCURRENCY,
+        async ({ eventId }) => {
+            const { data } = await EventService.getEventAttendeesById({
+                path: { id: eventId },
+            })
+            return data ? { eventId, attendees: data.attendees.length } : null
+        },
+    )
+    return results.filter((stat): stat is EventStatistic => stat !== null)
+}
+
+/**
+ * Builds a live statistic snapshot straight from the source collections.
+ *
+ * The periodic logs behind `GET /statistic/` are only written every 5 minutes,
+ * and only while statistic logging is enabled (it is off by default), so they
+ * are often stale. Computing the snapshot on demand keeps this page current.
  */
 export async function loadLatestAttendeeStats(): Promise<AttendeeStatsSnapshot> {
-    const [latest, events, staffEvents] = await Promise.all([
-        findLatestLog(),
+    const [decisions, events, staffEvents] = await Promise.all([
+        AdmissionService.getAdmissionRsvpStaff().then(handleError),
         EventService.getEvent().then(handleError),
         EventService.getEventStaff().then(handleError),
     ])
 
+    const eventLookup = buildEventLookup([
+        ...events.events,
+        ...staffEvents.events,
+    ])
+    const eventStats = await loadEventStatistics([...eventLookup.values()])
+
     return {
-        latest,
-        eventLookup: buildEventLookup([
-            ...events.events,
-            ...staffEvents.events,
-        ]),
+        latest: {
+            timestamp: Math.floor(Date.now() / 1000),
+            events: eventStats,
+            ...summarizeDecisions(decisions),
+            shopItems: [],
+        },
+        eventLookup,
     }
 }
 

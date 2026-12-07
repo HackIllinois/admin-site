@@ -27,6 +27,8 @@ const COLORS = {
 
 type TabId = "overview" | "events"
 
+const AUTO_REFRESH_MS = 60_000
+
 const sumSlices = (slices: ChartSlice[]) =>
     slices.reduce((sum, slice) => sum + slice.value, 0)
 
@@ -68,6 +70,11 @@ export default function AttendeeStatsPage() {
 
     useEffect(() => {
         refresh()
+        // Keep the numbers live while the page is open and visible.
+        const interval = setInterval(() => {
+            if (document.visibilityState === "visible") refresh()
+        }, AUTO_REFRESH_MS)
+        return () => clearInterval(interval)
     }, [refresh])
 
     const eventRows = useMemo(() => {
