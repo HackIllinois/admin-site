@@ -5,11 +5,19 @@ import type {
     RegistrationApplicationDraft,
 } from "@/generated"
 import { APPLICANT_TAGS } from "./applicant-tags"
+import { isScoredReview } from "./review-rubric"
 import {
     APPLICANT_TRACKS,
     applicantTrack,
     type ApplicantTrack,
 } from "./applicant-tracks"
+import {
+    INTEREST_FILTERS,
+    applicantInterest,
+    matchesInterest,
+    type ApplicantInterest,
+    type InterestFilter,
+} from "./applicant-interest"
 
 export type TagFilter = "all" | ApplicantTag
 export type TrackFilter = "all" | "unknown" | ApplicantTrack
@@ -19,24 +27,13 @@ export type BoosterFilter =
     | "bigCompany"
     | "influencer"
     | "hackathons"
+    | "referral"
 
-export type ApplicantBoosterFlags = {
-    projects: boolean
-    bigCompany: boolean
-    influencer: boolean
-    hackathonWinner: boolean
-    fourPlusHackathons: boolean
-    hackathons: boolean
-}
-
-export type ApplicantListRow = Omit<Applicant, "reviewers"> & {
-    reviewers: Array<
-        Applicant["reviewers"][number] & {
-            boosters?: ApplicantBoosterFlags | null
-        }
-    >
+export type ApplicantListRow = Applicant & {
     // null when the applicant's registration could not be loaded
     track?: ApplicantTrack | null
+    // null when the applicant's registration could not be loaded
+    interest?: ApplicantInterest | null
 }
 
 export const BOOSTER_FILTERS: {
@@ -47,6 +44,7 @@ export const BOOSTER_FILTERS: {
     { value: "bigCompany", label: "Big company" },
     { value: "influencer", label: "Influencer" },
     { value: "hackathons", label: "Hackathon" },
+    { value: "referral", label: "Referral" },
 ]
 
 export type ListFilters = {
@@ -56,6 +54,7 @@ export type ListFilters = {
     school?: string | null
     boosters?: BoosterFilter[]
     track?: TrackFilter
+    interest?: InterestFilter
 }
 
 export type ListStats = {
@@ -67,11 +66,12 @@ export type ListStats = {
 
 export type TagCounts = Record<TagFilter, number>
 
-export function computeStats(rows: Applicant[]): ListStats {
+export function computeStats(rows: ApplicantListRow[]): ListStats {
     return {
         total: rows.length,
         aiGraded: rows.filter((r) => r.aiScore !== null).length,
-        checked: rows.filter((r) => r.reviewers.some((v) => v.score !== null))
+        // Rubric reviews have no single score, so check either kind
+        checked: rows.filter((r) => r.reviewers.some((v) => isScoredReview(v)))
             .length,
         edited: rows.filter((r) => r.edited).length,
     }
@@ -93,21 +93,49 @@ function matchesBooster(
     )
 }
 
-// Adds each applicant's track from their registration and admission decision
-export function withTracks<T extends ApplicantListRow>(
+// Adds each applicant's track and software/hardware interest from their
+// registration and admission decision. Without decisions (null) the track is
+// unknown, but interest only needs the registration.
+export function withApplicationDetails<T extends ApplicantListRow>(
     rows: T[],
     registrations: RegistrationApplicationDraft[],
-    decisions: AdmissionDecision[],
-): (T & { track: ApplicantTrack | null })[] {
+    decisions: AdmissionDecision[] | null,
+): (T & {
+    track: ApplicantTrack | null
+    interest: ApplicantInterest | null
+})[] {
     const registrationById = new Map(registrations.map((r) => [r.userId, r]))
-    const decisionById = new Map(decisions.map((d) => [d.userId, d]))
+    const decisionById = decisions
+        ? new Map(decisions.map((d) => [d.userId, d]))
+        : null
     return rows.map((row) => ({
         ...row,
-        track: applicantTrack(
-            registrationById.get(row.userId),
-            decisionById.get(row.userId),
-        ),
+        track: decisionById
+            ? applicantTrack(
+                  registrationById.get(row.userId),
+                  decisionById.get(row.userId),
+              )
+            : null,
+        interest: applicantInterest(registrationById.get(row.userId)),
     }))
+}
+
+export type InterestCounts = Record<InterestFilter, number>
+
+// Counts per software/hardware interest for the rows that pass the reviewer
+// filter. Software and Hardware both include applicants who chose both.
+export function interestCounts(
+    rows: ApplicantListRow[],
+    reviewer: ReviewerFilter,
+): InterestCounts {
+    const byReviewer = rows.filter((r) => matchesReviewer(r, reviewer))
+    const counts = {} as InterestCounts
+    for (const { value } of INTEREST_FILTERS) {
+        counts[value] = byReviewer.filter((r) =>
+            matchesInterest(r.interest, value),
+        ).length
+    }
+    return counts
 }
 
 function matchesTrack(row: ApplicantListRow, track: TrackFilter): boolean {
@@ -173,6 +201,7 @@ export function filterApplicants<T extends ApplicantListRow>(
             return
         if (!matchesBooster(r, filters.boosters ?? [])) return
         if (!matchesTrack(r, filters.track ?? "all")) return
+        if (!matchesInterest(r.interest, filters.interest ?? "all")) return
         const rank = q ? queryRank(r, q) : 0
         if (rank === null) return
         ranked.push({ row: r, rank, index })

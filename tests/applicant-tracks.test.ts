@@ -11,7 +11,7 @@ import {
 import {
     filterApplicants,
     trackCounts,
-    withTracks,
+    withApplicationDetails,
 } from "../util/admissions-list"
 
 test("trackLabel gives the four track names", () => {
@@ -69,6 +69,7 @@ function row(userId: string): Applicant {
         school: "UIUC",
         reviewers: [],
         aiScore: null,
+        humanTotal: null,
         aiGradeFailed: false,
         finalScore: null,
         edited: false,
@@ -87,7 +88,7 @@ const decision = (userId: string, correctProChallenge: boolean) => ({
     proChallengeScore: 0,
 })
 
-const tracked = withTracks(
+const tracked = withApplicationDetails(
     [row("b"), row("g"), row("pd"), row("pn"), row("x")],
     [
         { userId: "b", hackathonsParticipated: "0" },
@@ -98,10 +99,33 @@ const tracked = withTracks(
     [decision("pd", true), decision("pn", false)],
 )
 
-test("withTracks joins registration and decision data by user id", () => {
+test("withApplicationDetails joins registration and decision data by user id", () => {
     assert.deepEqual(
         tracked.map((r) => r.track),
         ["BEGINNER", "GENERAL", "PRO_DONE", "PRO_NOT_DONE", null],
+    )
+})
+
+test("withApplicationDetails keeps interest when decisions failed to load", () => {
+    const rows = withApplicationDetails(
+        [row("p"), row("x")],
+        [
+            {
+                userId: "p",
+                pro: true,
+                interestSoftware: "0",
+                interestHardware: "2",
+            },
+        ],
+        null,
+    )
+    assert.deepEqual(
+        rows.map((r) => r.track),
+        [null, null],
+    )
+    assert.deepEqual(
+        rows.map((r) => r.interest),
+        [{ software: false, hardware: true }, null],
     )
 })
 

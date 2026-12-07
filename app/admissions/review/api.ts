@@ -10,6 +10,13 @@ import {
     type Role,
     type UserInfo,
 } from "@/generated"
+import { client } from "@/generated/client.gen"
+import type { RubricReviewRequest } from "@/util/review-rubric"
+import type {
+    ApplicantsReviewerAssignRequest,
+    ApplicantsReviewerAssignResponse,
+} from "@/util/bulk-assign"
+import { applicantTrack, type ApplicantTrack } from "@/util/applicant-tracks"
 import { resumeMessage } from "@/util/resume-status"
 import { tagRequest } from "@/util/review-decision"
 
@@ -17,12 +24,14 @@ export type ReviewData = {
     id: string
     registration: RegistrationApplicationDraft
     details: ApplicationReviewDetails
+    // Average total across reviewers who scored with boosters
+    humanTotal: number | null
     tag: ApplicantTag
+    track: ApplicantTrack | null
     reviewers: Applicant["reviewers"]
     resumeUrl: string | null
     resumeError: string | null
     staff: UserInfo[]
-    admins: UserInfo[]
     myId: string
     myRoles: Role[]
 }
@@ -54,32 +63,37 @@ export async function fetchNextId(): Promise<string> {
 }
 
 export async function loadReview(id: string): Promise<ReviewData> {
-    const [registration, details, applicants, staff, admins, me, resume] =
+    const [registration, details, applicants, staff, me, resume, rsvp] =
         await Promise.all([
             RegistrationService.getRegistrationUseridById({ path: { id } }),
             AdmissionService.getAdmissionReviewById({ path: { id } }),
             AdmissionService.getAdmissionApplicants(),
             AuthService.getAuthRolesListInfoByRole({ path: { role: "STAFF" } }),
-            AuthService.getAuthRolesListInfoByRole({ path: { role: "ADMIN" } }),
             AuthService.getAuthRoles(),
             ResumeService.getResumeDownloadById({ path: { id } }),
+            AdmissionService.getAdmissionRsvpById({ path: { id } }),
         ])
 
     const row = unwrap(applicants).find((a) => a.userId === id)
     const currentUser = unwrap(me)
+    const reg = unwrap(registration)
+    const reviewDetails = unwrap(details)
     const resumeUrl = resume.error ? null : (resume.data?.url ?? null)
     return {
         id,
-        registration: unwrap(registration),
-        details: unwrap(details),
+        registration: reg,
+        details: reviewDetails,
+        humanTotal: reviewDetails.humanTotal,
         tag: row?.tag ?? "IN_REVIEW",
+        // No decision yet (or it failed to load) counts as challenge not done,
+        // matching the applicants list.
+        track: applicantTrack(reg, rsvp.error ? undefined : rsvp.data),
         // Pending (unscored) reviewers appear here, not in the review details.
         reviewers: row?.reviewers ?? [],
         // A missing resume is not fatal; the page shows a note instead.
         resumeUrl,
         resumeError: resumeUrl ? null : resumeMessage(resume.response?.status),
         staff: unwrap(staff).userInfo,
-        admins: unwrap(admins).userInfo,
         myId: currentUser.id,
         myRoles: currentUser.roles,
     }
@@ -94,6 +108,20 @@ export async function addReviewer(id: string, reviewerId: string) {
     )
 }
 
+// PUT /admission/applicants/reviewers/ (adonix PR #423, admins only). Sent
+// through the shared client until the generated client has the endpoint.
+export async function bulkAssignReviewer(
+    request: ApplicantsReviewerAssignRequest,
+): Promise<ApplicantsReviewerAssignResponse> {
+    return unwrap(
+        await client.put<ApplicantsReviewerAssignResponse>({
+            url: "/admission/applicants/reviewers/",
+            body: request,
+            headers: { "Content-Type": "application/json" },
+        }),
+    )
+}
+
 export async function removeReviewer(id: string, reviewerId: string) {
     unwrap(
         await AdmissionService.deleteAdmissionReviewByIdReviewersByReviewerId({
@@ -102,15 +130,12 @@ export async function removeReviewer(id: string, reviewerId: string) {
     )
 }
 
-export async function submitScore(
-    id: string,
-    score: number,
-    comment: string | undefined,
-) {
+// Saves this reviewer's technical, passion and booster scores
+export async function submitRubric(id: string, request: RubricReviewRequest) {
     unwrap(
         await AdmissionService.putAdmissionReviewById({
             path: { id },
-            body: comment ? { score, comment } : { score },
+            body: request,
         }),
     )
 }

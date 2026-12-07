@@ -11,8 +11,23 @@ import {
     schoolOptions,
     tagCounts,
     type ApplicantListRow,
-    type ApplicantBoosterFlags,
 } from "../util/admissions-list"
+import type { ReviewBoosters } from "../util/review-rubric"
+
+type Reviewer = ApplicantListRow["reviewers"][number]
+
+// A reviewer entry with no booster scores unless given
+function review(
+    r: Pick<Reviewer, "reviewerId" | "name" | "score"> & Partial<Reviewer>,
+): Reviewer {
+    return {
+        technical: null,
+        passion: null,
+        boosters: null,
+        total: null,
+        ...r,
+    }
+}
 
 function row(over: Partial<ApplicantListRow>): ApplicantListRow {
     return {
@@ -22,6 +37,7 @@ function row(over: Partial<ApplicantListRow>): ApplicantListRow {
         school: "UIUC",
         reviewers: [],
         aiScore: null,
+        humanTotal: null,
         aiGradeFailed: false,
         finalScore: null,
         edited: false,
@@ -33,7 +49,9 @@ function row(over: Partial<ApplicantListRow>): ApplicantListRow {
 const rows: Applicant[] = [
     row({
         userId: "a",
-        reviewers: [{ reviewerId: "r1", name: "Rae Reviewer", score: 4 }],
+        reviewers: [
+            review({ reviewerId: "r1", name: "Rae Reviewer", score: 4 }),
+        ],
         aiScore: 4,
         edited: true,
         tag: "ADMITTED",
@@ -44,8 +62,8 @@ const rows: Applicant[] = [
         email: "marcusj@example.com",
         school: "Purdue University",
         reviewers: [
-            { reviewerId: "r2", name: null, score: null },
-            { reviewerId: "r1", name: "Rae Reviewer", score: null },
+            review({ reviewerId: "r2", name: null, score: null }),
+            review({ reviewerId: "r1", name: "Rae Reviewer", score: null }),
         ],
         aiScore: 3,
     }),
@@ -150,12 +168,13 @@ test("filterApplicants filters by reviewer, unassigned and tag", () => {
 
 test("filterApplicants combines school and booster filters", () => {
     const boosters = (
-        flags: Partial<ApplicantBoosterFlags>,
+        flags: Partial<ReviewBoosters>,
     ): ApplicantListRow["reviewers"][number]["boosters"] => ({
         projects: false,
         bigCompany: false,
         influencer: false,
         hackathonWinner: false,
+        referral: false,
         fourPlusHackathons: false,
         hackathons: false,
         ...flags,
@@ -165,24 +184,24 @@ test("filterApplicants combines school and booster filters", () => {
             userId: "projects",
             school: "UIUC",
             reviewers: [
-                {
+                review({
                     reviewerId: "r1",
                     name: "Rae Reviewer",
                     score: 4,
                     boosters: boosters({ projects: true }),
-                },
+                }),
             ],
         }),
         row({
             userId: "hackathons",
             school: "Purdue University",
             reviewers: [
-                {
+                review({
                     reviewerId: "r2",
                     name: "Sam Reviewer",
                     score: 4,
                     boosters: boosters({ hackathons: true }),
-                },
+                }),
             ],
         }),
         row({
@@ -274,8 +293,12 @@ test("reviewerNames shows names, with the id when the name is unknown", () => {
         reviewerNames(
             row({
                 reviewers: [
-                    { reviewerId: "r1", name: "Rae Reviewer", score: 4 },
-                    { reviewerId: "r9", name: null, score: null },
+                    review({
+                        reviewerId: "r1",
+                        name: "Rae Reviewer",
+                        score: 4,
+                    }),
+                    review({ reviewerId: "r9", name: null, score: null }),
                 ],
             }),
         ),

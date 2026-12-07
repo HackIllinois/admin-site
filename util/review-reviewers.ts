@@ -1,9 +1,12 @@
 import type { Applicant, UserInfo } from "@/generated"
+import { isScoredReview, reviewStatus } from "@/util/review-rubric"
 
 export type ReviewerRow = {
     reviewerId: string
     name: string
-    score: number | null
+    // True for a rubric review or a legacy single-score review
+    scored: boolean
+    status: string
     isMe: boolean
 }
 
@@ -16,17 +19,20 @@ export function reviewerRows(
     return (reviewers ?? []).map((r) => ({
         reviewerId: r.reviewerId,
         name: r.name ?? names.get(r.reviewerId) ?? r.reviewerId,
-        score: r.score,
+        scored: isScoredReview(r),
+        status: reviewStatus(r),
         isMe: r.reviewerId === myId,
     }))
 }
 
-export function assignableAdmins(
-    admins: UserInfo[],
+// Staff who can be added as a reviewer: adonix only accepts STAFF reviewers
+// (PR #423). Leaves out you and anyone already assigned.
+export function assignableReviewers(
+    staff: UserInfo[],
     assignedIds: ReadonlySet<string>,
     myId: string,
 ): UserInfo[] {
-    return admins.filter(
-        (admin) => admin.userId !== myId && !assignedIds.has(admin.userId),
+    return staff.filter(
+        (user) => user.userId !== myId && !assignedIds.has(user.userId),
     )
 }

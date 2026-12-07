@@ -4,13 +4,17 @@ import type { ApplicantTag } from "@/generated"
 import {
     initials,
     parseReimbursement,
-    scoreToSubmit,
     shouldSendDecision,
-    isEdited,
-    type ScoreMode,
 } from "@/util/review-decision"
+import {
+    hasFourPlusHackathons,
+    NO_BOOSTERS,
+    formatHumanTotal,
+    readRubric,
+    type BoosterChecks,
+} from "@/util/review-rubric"
 import { mergeReviewComment, parseReviewComment } from "@/util/review-comment"
-import { assignableAdmins, reviewerRows } from "@/util/review-reviewers"
+import { assignableReviewers, reviewerRows } from "@/util/review-reviewers"
 import { hasAdminAccess } from "@/util/staff-access"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -21,13 +25,15 @@ import {
     fetchNextId,
     loadReview,
     removeReviewer,
-    submitScore,
+    submitRubric,
     submitTag,
     type ReviewData,
 } from "./api"
 import { DecisionCard } from "./DecisionCard"
 import { ScoreCard } from "./ScoreCard"
-import { TagPill } from "./TagPill"
+import { TagPill, TrackPill } from "./TagPill"
+import { applicantInterest, interestLabel } from "@/util/applicant-interest"
+import { externalUrl } from "@/util/external-url"
 import styles from "./style.module.scss"
 
 const ANSWERS: {
@@ -36,12 +42,18 @@ const ANSWERS: {
         | "application2"
         | "application3"
         | "applicationOptional"
+        | "hardwareInterest"
+        | "firstHackathonReason"
+        | "eventSuggestions"
     title: string
 }[] = [
     { key: "application1", title: "Application question 1" },
     { key: "application2", title: "Application question 2" },
     { key: "application3", title: "Application question 3" },
     { key: "applicationOptional", title: "Optional question" },
+    { key: "hardwareInterest", title: "Hardware interest" },
+    { key: "firstHackathonReason", title: "Why this is their first hackathon" },
+    { key: "eventSuggestions", title: "Event suggestions" },
 ]
 
 export function ReviewPage() {
@@ -53,9 +65,9 @@ export function ReviewPage() {
     const [loading, setLoading] = useState(true)
 
     // Form state
-    const [mode, setMode] = useState<ScoreMode>("keep")
-    const [picked, setPicked] = useState<number | null>(null)
-    const [reason, setReason] = useState("")
+    const [technical, setTechnical] = useState<number | null>(null)
+    const [passion, setPassion] = useState<number | null>(null)
+    const [boosters, setBoosters] = useState<BoosterChecks>(NO_BOOSTERS)
     const [tag, setTag] = useState<ApplicantTag>("IN_REVIEW")
     const [reimbursement, setReimbursement] = useState("")
     const [notes, setNotes] = useState("")
@@ -65,22 +77,27 @@ export function ReviewPage() {
 
     const applyData = useCallback((d: ReviewData) => {
         const mine = d.details.reviews.find((r) => r.reviewerId === d.myId)
-        const myScore = typeof mine?.score === "number" ? mine.score : null
-        const ai = d.details.aiScore
+        // An earlier rubric loads into the form so saving edits it
+        const rubric = readRubric(mine)
         setData(d)
         setTag(d.tag)
         setReimbursement("")
         // Earlier notes load into the box, so saving edits them, not erases them.
         setNotes(parseReviewComment(mine?.comment).notes)
-        setReason("")
         setSaveError(null)
-        if (ai !== null && (myScore === null || myScore === ai)) {
-            setMode("keep")
-            setPicked(null)
-        } else {
-            setMode("change")
-            setPicked(myScore)
-        }
+        setTechnical(rubric.technical)
+        setPassion(rubric.passion)
+        setBoosters(
+            rubric.boosters
+                ? {
+                      projects: rubric.boosters.projects,
+                      bigCompany: rubric.boosters.bigCompany,
+                      influencer: rubric.boosters.influencer,
+                      hackathonWinner: rubric.boosters.hackathonWinner,
+                      referral: rubric.boosters.referral,
+                  }
+                : NO_BOOSTERS,
+        )
     }, [])
 
     // No id: find the next application, then put its id in the url.
@@ -166,9 +183,8 @@ export function ReviewPage() {
     const onSave = async () => {
         if (!data) return
         const { details } = data
-        const score = scoreToSubmit(mode, details.aiScore, picked)
-        if (score === null) {
-            setSaveError("Pick a score from 1 to 5 before saving.")
+        if (technical === null || passion === null) {
+            setSaveError("Pick technical and passion scores before saving.")
             return
         }
         let amount = 0
@@ -187,16 +203,22 @@ export function ReviewPage() {
         }
 
         const mine = details.reviews.find((x) => x.reviewerId === data.myId)
+        // The rubric has no "changed the AI score" step; earlier reasons stay
         const comment = mergeReviewComment(mine?.comment, {
-            edited: isEdited(mode, details.aiScore, picked),
-            reason,
+            edited: false,
+            reason: "",
             notes,
         })
 
         setSaving(true)
         setSaveError(null)
         try {
-            await submitScore(data.id, score, comment)
+            await submitRubric(data.id, {
+                technical,
+                passion,
+                boosters,
+                ...(comment ? { comment } : {}),
+            })
             if (shouldSendDecision(data.tag, tag, reimbursement)) {
                 const saved = await submitTag(data.id, tag, amount)
                 setTag(saved)
@@ -231,13 +253,17 @@ export function ReviewPage() {
     }
 
     const reg = data.registration
+    const portfolio = externalUrl(reg.portfolioLink)
+    const myLegacyScore = readRubric(
+        data.details.reviews.find((r) => r.reviewerId === data.myId),
+    ).score
     const fullName = [reg.firstName, reg.lastName].filter(Boolean).join(" ")
     const names = new Map(data.staff.map((u) => [u.userId, u.name]))
     const reviewers = reviewerRows(data.reviewers, names, data.myId)
     const assigned = new Set(reviewers.map((r) => r.reviewerId))
     const canManageReviewers = hasAdminAccess(data.myRoles)
     const addable = canManageReviewers
-        ? assignableAdmins(data.admins, assigned, data.myId)
+        ? assignableReviewers(data.staff, assigned, data.myId)
         : []
 
     return (
@@ -260,6 +286,9 @@ export function ReviewPage() {
                                 <div>{reg.email}</div>
                             </div>
                             <TagPill tag={data.tag} dot />
+                            {data.track ? (
+                                <TrackPill track={data.track} dot />
+                            ) : null}
                         </div>
                         <dl className={styles.facts}>
                             <div>
@@ -275,6 +304,38 @@ export function ReviewPage() {
                             <div>
                                 <dt>Hackathons before</dt>
                                 <dd>{reg.hackathonsParticipated || "—"}</dd>
+                            </div>
+                            <div>
+                                <dt>Rubric average</dt>
+                                <dd>{formatHumanTotal(data.humanTotal)}</dd>
+                            </div>
+                            <div>
+                                <dt>Interest</dt>
+                                <dd>{interestLabel(applicantInterest(reg))}</dd>
+                            </div>
+                            <div>
+                                <dt>Portfolio</dt>
+                                <dd>
+                                    {portfolio ? (
+                                        <a
+                                            href={portfolio}
+                                            target="_blank"
+                                            rel="noreferrer noopener"
+                                        >
+                                            {reg.portfolioLink}
+                                        </a>
+                                    ) : (
+                                        reg.portfolioLink || "—"
+                                    )}
+                                </dd>
+                            </div>
+                            <div>
+                                <dt>VC involvement</dt>
+                                <dd>
+                                    {reg.vcInvolvement?.length
+                                        ? reg.vcInvolvement.join(", ")
+                                        : "—"}
+                                </dd>
                             </div>
                         </dl>
                     </div>
@@ -341,13 +402,19 @@ export function ReviewPage() {
                         aiScore={data.details.aiScore}
                         aiReasons={data.details.aiReasons}
                         aiGradedAt={data.details.aiGradedAt}
-                        mode={mode}
-                        picked={picked}
-                        reason={reason}
+                        technical={technical}
+                        passion={passion}
+                        boosters={boosters}
+                        fourPlusHackathons={hasFourPlusHackathons(
+                            reg.hackathonsParticipated,
+                        )}
+                        legacyScore={myLegacyScore}
                         disabled={saving}
-                        onMode={setMode}
-                        onPick={setPicked}
-                        onReason={setReason}
+                        onTechnical={setTechnical}
+                        onPassion={setPassion}
+                        onBooster={(key, on) =>
+                            setBoosters((prev) => ({ ...prev, [key]: on }))
+                        }
                     />
                     <DecisionCard
                         tag={tag}

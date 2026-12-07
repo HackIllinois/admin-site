@@ -1,6 +1,6 @@
 import type { ApplicantTag, UserInfo } from "@/generated"
 import { APPLICANT_TAGS } from "@/util/applicant-tags"
-import { canRemoveReviewer, reviewerStatus } from "@/util/review-decision"
+import { canRemoveReviewer } from "@/util/review-decision"
 import type { ReviewerRow } from "@/util/review-reviewers"
 import { TagPill } from "./TagPill"
 import styles from "./style.module.scss"
@@ -71,12 +71,12 @@ export function DecisionCard(props: Props) {
                             {r.name}
                             {r.isMe ? " (you)" : ""}
                             <span
-                                className={`${styles.chipStatus} ${r.score !== null ? styles.done : ""}`}
+                                className={`${styles.chipStatus} ${r.scored ? styles.done : ""}`}
                             >
-                                {reviewerStatus(r.score)}
+                                {r.status}
                             </span>
                             {props.canManageReviewers &&
-                            canRemoveReviewer(r.score) ? (
+                            canRemoveReviewer(r.scored) ? (
                                 <button
                                     type="button"
                                     className={styles.chipRemove}
@@ -105,7 +105,7 @@ export function DecisionCard(props: Props) {
                                 }
                             }}
                         >
-                            <option value="">+ Add admin reviewer</option>
+                            <option value="">+ Add reviewer</option>
                             {props.addable.map((u) => (
                                 <option key={u.userId} value={u.userId}>
                                     {u.name}

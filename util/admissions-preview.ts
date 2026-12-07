@@ -1,4 +1,5 @@
-import type { ApplicantListRow, ApplicantBoosterFlags } from "./admissions-list"
+import type { ApplicantListRow } from "./admissions-list"
+import { rubricTotal, type ReviewBoosters } from "./review-rubric"
 import { APPLICANT_TRACKS } from "./applicant-tracks"
 
 const previewProfiles = [
@@ -46,7 +47,7 @@ const previewReviewers = [
     { reviewerId: "reviewer-004", name: "Avery Patel" },
 ]
 
-function previewBoosterFlags(index: number): ApplicantBoosterFlags {
+function previewBoosterFlags(index: number): ReviewBoosters {
     const hackathonWinner = index % 5 === 0
     const fourPlusHackathons = index % 6 === 0
     return {
@@ -54,12 +55,23 @@ function previewBoosterFlags(index: number): ApplicantBoosterFlags {
         bigCompany: index % 3 === 0,
         influencer: index % 7 === 0,
         hackathonWinner,
+        referral: index % 4 === 1,
         fourPlusHackathons,
         hackathons: hackathonWinner || fourPlusHackathons,
     }
 }
 
-const previewRows: ApplicantListRow[] = [
+// Sample rows before withRubric fills in each review's scores and the average
+type PreviewRow = Omit<ApplicantListRow, "reviewers" | "humanTotal"> & {
+    reviewers: {
+        reviewerId: string
+        name: string | null
+        score: number | null
+        boosters: ReviewBoosters
+    }[]
+}
+
+const previewRows: PreviewRow[] = [
     {
         userId: "preview-001",
         name: "Alex Morgan",
@@ -147,9 +159,53 @@ const previewRows: ApplicantListRow[] = [
 ]
 
 // Every track appears, plus a few rows with no track to show the fallback
+// Scored sample reviews become booster reviews; unscored ones stay pending
+function withRubric(row: PreviewRow, index: number): ApplicantListRow {
+    const reviewers: ApplicantListRow["reviewers"] = row.reviewers.map(
+        (review, i) => {
+            if (review.score === null)
+                return {
+                    ...review,
+                    technical: null,
+                    passion: null,
+                    boosters: null,
+                    total: null,
+                }
+            const technical = 1 + ((index + i) % 5)
+            const passion = 1 + ((index + i + 2) % 5)
+            return {
+                ...review,
+                score: null,
+                technical,
+                passion,
+                total: rubricTotal(
+                    technical,
+                    passion,
+                    review.boosters,
+                    review.boosters.fourPlusHackathons,
+                ),
+            }
+        },
+    )
+    const totals = reviewers
+        .map((review) => review.total)
+        .filter((total): total is number => typeof total === "number")
+    return {
+        ...row,
+        reviewers,
+        humanTotal: totals.length
+            ? totals.reduce((sum, total) => sum + total, 0) / totals.length
+            : null,
+    }
+}
+
 export const admissionsPreviewApplicants: ApplicantListRow[] = previewRows.map(
     (row, index) => ({
-        ...row,
+        ...withRubric(row, index),
+        interest:
+            index % 8 === 7
+                ? null
+                : { software: index % 3 !== 1, hardware: index % 3 !== 0 },
         track:
             index % 8 === 7
                 ? null

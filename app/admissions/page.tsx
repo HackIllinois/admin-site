@@ -2,8 +2,13 @@
 
 import { Skeleton } from "@mui/material"
 import Link from "next/link"
-import { useEffect, useMemo, useState } from "react"
-import { AdmissionService, RegistrationService } from "@/generated"
+import { useEffect, useMemo, useRef, useState } from "react"
+import {
+    AdmissionService,
+    AuthService,
+    RegistrationService,
+    type UserInfo,
+} from "@/generated"
 import { tagLabel, tagStyle, APPLICANT_TAGS } from "@/util/applicant-tags"
 import {
     APPLICANT_TRACKS,
@@ -19,7 +24,8 @@ import {
     schoolOptions,
     tagCounts,
     trackCounts,
-    withTracks,
+    withApplicationDetails,
+    interestCounts,
     TagFilter,
     TrackFilter,
     BoosterFilter,
@@ -27,6 +33,18 @@ import {
     BOOSTER_FILTERS,
     aiScoreText,
 } from "@/util/admissions-list"
+import {
+    INTEREST_FILTERS,
+    type InterestFilter,
+} from "@/util/applicant-interest"
+import { formatHumanTotal } from "@/util/review-rubric"
+import { hasAdminAccess } from "@/util/staff-access"
+import {
+    bulkAssign,
+    bulkAssignSummary,
+    withAssignedReviewer,
+} from "@/util/bulk-assign"
+import { bulkAssignReviewer, errorMessage } from "./review/api"
 import styles from "./style.module.scss"
 import { localPreviewEnabled } from "@/util/local-preview"
 import { admissionsPreviewApplicants } from "@/util/admissions-preview"
@@ -39,7 +57,9 @@ type LoadState =
 const TAG_FILTERS: TagFilter[] = ["all", ...APPLICANT_TAGS]
 const TRACK_FILTERS: TrackFilter[] = ["all", ...APPLICANT_TRACKS]
 
-// Track tags are a bonus: if their data can't load, show the list without them
+// Track and interest tags are a bonus: if their data can't load, show the
+// list without them. Interest needs only registrations; track also needs
+// decisions, so a failed decisions request leaves just the track unknown.
 async function loadTrackData() {
     try {
         const [registrations, decisions] = await Promise.all([
@@ -48,19 +68,46 @@ async function loadTrackData() {
             }),
             AdmissionService.getAdmissionRsvpStaff(),
         ])
-        if (registrations.data && decisions.data)
+        if (registrations.data) {
+            if (!decisions.data)
+                console.error(
+                    "[admissions-list] decisions failed",
+                    decisions.error,
+                )
             return {
                 registrations: registrations.data,
-                decisions: decisions.data,
+                decisions: decisions.data ?? null,
             }
+        }
         console.error(
-            "[admissions-list] track data failed",
-            registrations.error ?? decisions.error,
+            "[admissions-list] registrations failed",
+            registrations.error,
         )
     } catch (error) {
         console.error("[admissions-list] track data threw", error)
     }
     return null
+}
+
+// Who is signed in and which staff can be assigned. Only admins can assign
+// (adonix PR #423); for everyone else, or on failure, it stays hidden.
+async function loadAssignContext() {
+    try {
+        const me = await AuthService.getAuthRoles()
+        if (!me.data || !hasAdminAccess(me.data.roles)) return null
+        // Reviewers must have the STAFF role, or adonix refuses them
+        const staff = await AuthService.getAuthRolesListInfoByRole({
+            path: { role: "STAFF" },
+        })
+        if (!staff.data) {
+            console.error("[admissions-list] staff failed", staff.error)
+            return null
+        }
+        return { myId: me.data.id, reviewers: staff.data.userInfo }
+    } catch (error) {
+        console.error("[admissions-list] assign context threw", error)
+        return null
+    }
 }
 
 function scoreText(score: number | null): string {
@@ -119,6 +166,30 @@ export default function Admissions() {
     const [school, setSchool] = useState("")
     const [boosters, setBoosters] = useState<BoosterFilter[]>([])
     const [track, setTrack] = useState<TrackFilter>("all")
+    const [interest, setInterest] = useState<InterestFilter>("all")
+    const [assignContext, setAssignContext] = useState<{
+        myId: string
+        reviewers: UserInfo[]
+    } | null>(null)
+    const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+    const [assignee, setAssignee] = useState("")
+    const [assigning, setAssigning] = useState(false)
+    const [assignMessage, setAssignMessage] = useState<{
+        kind: "ok" | "error"
+        text: string
+    } | null>(null)
+    const selectAllRef = useRef<HTMLInputElement>(null)
+
+    useEffect(() => {
+        if (localPreview) return
+        let cancelled = false
+        loadAssignContext().then((context) => {
+            if (!cancelled) setAssignContext(context)
+        })
+        return () => {
+            cancelled = true
+        }
+    }, [localPreview])
 
     useEffect(() => {
         let cancelled = false
@@ -144,7 +215,7 @@ export default function Admissions() {
                     return
                 }
                 const rows = trackData
-                    ? withTracks(
+                    ? withApplicationDetails(
                           result.data,
                           trackData.registrations,
                           trackData.decisions,
@@ -180,6 +251,10 @@ export default function Admissions() {
         () => trackCounts(allRows, reviewer),
         [allRows, reviewer],
     )
+    const interests = useMemo(
+        () => interestCounts(allRows, reviewer),
+        [allRows, reviewer],
+    )
     const visible = useMemo(
         () =>
             filterApplicants(allRows, {
@@ -189,8 +264,9 @@ export default function Admissions() {
                 school,
                 boosters,
                 track,
+                interest,
             }),
-        [allRows, query, reviewer, tag, school, boosters, track],
+        [allRows, query, reviewer, tag, school, boosters, track, interest],
     )
 
     const activeFilters = [
@@ -199,8 +275,85 @@ export default function Admissions() {
         school !== "",
         tag !== "all",
         track !== "all",
+        interest !== "all",
         boosters.length > 0,
     ].filter(Boolean).length
+
+    const canAssign = assignContext !== null
+    // Staff other than you, as on the review page
+    const assignees = useMemo(
+        () =>
+            (assignContext?.reviewers ?? [])
+                .filter((a) => a.userId !== assignContext?.myId)
+                .sort((a, b) => a.name.localeCompare(b.name)),
+        [assignContext],
+    )
+    // Only rows on screen count, so a filter never hides a selected row
+    const selectedVisible = useMemo(
+        () => visible.filter((r) => selected.has(r.userId)),
+        [visible, selected],
+    )
+    const allVisibleSelected =
+        visible.length > 0 && selectedVisible.length === visible.length
+
+    useEffect(() => {
+        if (selectAllRef.current)
+            selectAllRef.current.indeterminate =
+                selectedVisible.length > 0 && !allVisibleSelected
+    }, [selectedVisible.length, allVisibleSelected])
+
+    const toggleRow = (userId: string) => {
+        setAssignMessage(null)
+        setSelected((prev) => {
+            const next = new Set(prev)
+            if (next.has(userId)) next.delete(userId)
+            else next.add(userId)
+            return next
+        })
+    }
+
+    const toggleAllVisible = () => {
+        setAssignMessage(null)
+        setSelected(
+            allVisibleSelected
+                ? new Set()
+                : new Set(visible.map((r) => r.userId)),
+        )
+    }
+
+    const onAssign = async () => {
+        const reviewer = assignees.find((a) => a.userId === assignee)
+        if (!reviewer || selectedVisible.length === 0) return
+        setAssigning(true)
+        setAssignMessage(null)
+        const result = await bulkAssign(
+            selectedVisible.map((r) => r.userId),
+            reviewer.userId,
+            bulkAssignReviewer,
+            errorMessage,
+        )
+        // Rows the reviewer now has, new or not, show them as a reviewer
+        const assignedIds = new Set([
+            ...result.assigned,
+            ...result.alreadyAssigned,
+        ])
+        setState((prev) =>
+            prev.status === "ready"
+                ? {
+                      status: "ready",
+                      rows: withAssignedReviewer(
+                          prev.rows,
+                          assignedIds,
+                          reviewer,
+                      ),
+                  }
+                : prev,
+        )
+        // Failures stay selected so they can be retried
+        setSelected(new Set(result.failed))
+        setAssigning(false)
+        setAssignMessage(bulkAssignSummary(result, reviewer.name))
+    }
 
     const clearFilters = () => {
         setQuery("")
@@ -208,6 +361,7 @@ export default function Admissions() {
         setSchool("")
         setTag("all")
         setTrack("all")
+        setInterest("all")
         setBoosters([])
     }
 
@@ -415,6 +569,32 @@ export default function Admissions() {
 
                     <div
                         role="group"
+                        aria-labelledby="filter-interest"
+                        className={styles.filterRow}
+                    >
+                        <span id="filter-interest" className={styles.rowLabel}>
+                            Interest
+                        </span>
+                        <div className={styles.pills}>
+                            {INTEREST_FILTERS.map((option) => (
+                                <button
+                                    key={option.value}
+                                    type="button"
+                                    aria-pressed={interest === option.value}
+                                    className={styles.pill}
+                                    onClick={() => setInterest(option.value)}
+                                >
+                                    {option.label}
+                                    <span className={styles.pillCount}>
+                                        {interests[option.value]}
+                                    </span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div
+                        role="group"
                         aria-labelledby="filter-boosters"
                         className={styles.filterRow}
                     >
@@ -476,18 +656,111 @@ export default function Admissions() {
                 </div>
             </section>
 
+            {canAssign && (selectedVisible.length > 0 || assignMessage) && (
+                <div
+                    className={styles.bulkBar}
+                    role="region"
+                    aria-label="Assign selected applications"
+                >
+                    {selectedVisible.length > 0 && (
+                        <>
+                            <span className={styles.bulkCount}>
+                                {selectedVisible.length} selected
+                            </span>
+                            <label className={styles.select}>
+                                <span className={styles.selectLabel}>
+                                    Assign to
+                                </span>
+                                <select
+                                    value={assignee}
+                                    disabled={assigning}
+                                    onChange={(e) =>
+                                        setAssignee(e.target.value)
+                                    }
+                                >
+                                    <option value="">Choose a reviewer…</option>
+                                    {assignees.map((a) => (
+                                        <option key={a.userId} value={a.userId}>
+                                            {a.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <button
+                                type="button"
+                                className={styles.primaryButton}
+                                disabled={assigning || assignee === ""}
+                                onClick={onAssign}
+                            >
+                                {assigning
+                                    ? "Assigning…"
+                                    : `Assign ${selectedVisible.length}`}
+                            </button>
+                            <button
+                                type="button"
+                                className={styles.clearButton}
+                                disabled={assigning}
+                                onClick={() => {
+                                    setSelected(new Set())
+                                    setAssignMessage(null)
+                                }}
+                            >
+                                Clear selection
+                            </button>
+                        </>
+                    )}
+                    {assignMessage && (
+                        <span
+                            className={
+                                assignMessage.kind === "ok"
+                                    ? styles.bulkOk
+                                    : styles.bulkError
+                            }
+                            role={
+                                assignMessage.kind === "ok" ? "status" : "alert"
+                            }
+                        >
+                            {assignMessage.text}
+                        </span>
+                    )}
+                </div>
+            )}
+
             <div className={styles.card}>
                 <div className={styles.tableScroll}>
                     <div className={styles.table} role="table">
                         <div
-                            className={`${styles.gridRow} ${styles.headRow}`}
+                            className={`${styles.gridRow} ${styles.headRow} ${canAssign ? styles.selectable : ""}`}
                             role="row"
                         >
+                            {canAssign && (
+                                <span
+                                    role="columnheader"
+                                    className={styles.checkCell}
+                                >
+                                    <input
+                                        ref={selectAllRef}
+                                        type="checkbox"
+                                        aria-label="Select all shown applications"
+                                        checked={allVisibleSelected}
+                                        disabled={
+                                            assigning || visible.length === 0
+                                        }
+                                        onChange={toggleAllVisible}
+                                    />
+                                </span>
+                            )}
                             <span role="columnheader">Applicant</span>
                             <span role="columnheader">School</span>
                             <span role="columnheader">Reviewers</span>
                             <span role="columnheader">AI score</span>
                             <span role="columnheader">Final score</span>
+                            <span
+                                role="columnheader"
+                                title="Average rubric total from reviewers"
+                            >
+                                Rubric avg
+                            </span>
                             <span role="columnheader">Tag</span>
                             <span role="columnheader">Track</span>
                         </div>
@@ -590,6 +863,12 @@ export default function Admissions() {
                                                 </span>
                                             )}
                                         </span>
+                                        <span
+                                            className={styles.score}
+                                            role="cell"
+                                        >
+                                            {formatHumanTotal(r.humanTotal)}
+                                        </span>
                                         <span role="cell">
                                             <span
                                                 className={styles.tag}
@@ -642,6 +921,38 @@ export default function Admissions() {
                                     </>
                                 )
                                 const className = `${styles.gridRow} ${styles.row}`
+                                const href = `/admissions/review?id=${encodeURIComponent(r.userId)}`
+                                if (canAssign) {
+                                    const isSelected = selected.has(r.userId)
+                                    return (
+                                        <div
+                                            key={r.userId}
+                                            className={`${className} ${styles.selectable} ${isSelected ? styles.selected : ""}`}
+                                            role="row"
+                                        >
+                                            <span
+                                                role="cell"
+                                                className={styles.checkCell}
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    aria-label={`Select ${r.name}`}
+                                                    checked={isSelected}
+                                                    disabled={assigning}
+                                                    onChange={() =>
+                                                        toggleRow(r.userId)
+                                                    }
+                                                />
+                                            </span>
+                                            <Link
+                                                href={href}
+                                                className={styles.rowLink}
+                                            >
+                                                {content}
+                                            </Link>
+                                        </div>
+                                    )
+                                }
                                 return localPreview ? (
                                     <div
                                         key={r.userId}
@@ -653,7 +964,7 @@ export default function Admissions() {
                                 ) : (
                                     <Link
                                         key={r.userId}
-                                        href={`/admissions/review?id=${encodeURIComponent(r.userId)}`}
+                                        href={href}
                                         className={className}
                                         role="row"
                                     >

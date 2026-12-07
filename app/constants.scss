@@ -19,8 +19,8 @@ $radius-control: 8px;
 $header-height: 56px;
 $sidebar-width: 240px;
 
-$font-ui: var(--font-ui), "Plus Jakarta Sans", system-ui, sans-serif;
-$font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
+$font-ui: var(--font-ui), "IBM Plex Sans", system-ui, sans-serif;
+$font-mono: var(--font-mono), "IBM Plex Mono", ui-monospace, monospace;
 
 // Legacy names used by existing pages now point at the new accent
 $primary-color: $accent;

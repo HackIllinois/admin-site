@@ -8,6 +8,8 @@
     background: $page-bg;
     color: $text;
     font-family: $font-ui;
+    // Equal-width digits so numbers line up in tables and stats
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     max-width: 100%;
