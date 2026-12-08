@@ -5,17 +5,13 @@ import {
     ResumeService,
     type Applicant,
     type ApplicantTag,
+    type ApplicantsReviewerAssignRequest,
     type ApplicationReviewDetails,
     type RegistrationApplicationDraft,
     type Role,
     type UserInfo,
 } from "@/generated"
-import { client } from "@/generated/client.gen"
 import type { RubricReviewRequest } from "@/util/review-rubric"
-import type {
-    ApplicantsReviewerAssignRequest,
-    ApplicantsReviewerAssignResponse,
-} from "@/util/bulk-assign"
 import { applicantTrack, type ApplicantTrack } from "@/util/applicant-tracks"
 import { resumeMessage } from "@/util/resume-status"
 import { tagRequest } from "@/util/review-decision"
@@ -120,16 +116,12 @@ export async function addReviewer(id: string, reviewerId: string) {
     )
 }
 
-// PUT /admission/applicants/reviewers/ (adonix PR #423, admins only). Sent
-// through the shared client until the generated client has the endpoint.
 export async function bulkAssignReviewer(
     request: ApplicantsReviewerAssignRequest,
-): Promise<ApplicantsReviewerAssignResponse> {
+) {
     return unwrap(
-        await client.put<ApplicantsReviewerAssignResponse>({
-            url: "/admission/applicants/reviewers/",
+        await AdmissionService.putAdmissionApplicantsReviewers({
             body: request,
-            headers: { "Content-Type": "application/json" },
         }),
     )
 }

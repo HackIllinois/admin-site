@@ -1,21 +1,8 @@
+import type {
+    ApplicantsReviewerAssignRequest,
+    ApplicantsReviewerAssignResponse,
+} from "@/generated"
 import type { ApplicantListRow } from "./admissions-list"
-
-// PUT /admission/applicants/reviewers/ from adonix PR #423. These mirror its
-// schemas until the deployed API has it and `npm run update-adonix` can
-// generate them; then switch to the generated types and service method.
-export type ApplicantsReviewerAssignRequest = {
-    reviewerId: string
-    userIds: string[]
-}
-
-export type ApplicantsReviewerAssignResponse = {
-    // Newly assigned
-    assigned: string[]
-    // Already assigned to, or already scored by, this reviewer; unchanged
-    alreadyAssigned: string[]
-    // No submitted application
-    notFound: string[]
-}
 
 // The endpoint takes at most this many user ids per request
 export const MAX_BULK_ASSIGNMENTS = 500

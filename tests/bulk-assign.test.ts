@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import type { ApplicantsReviewerAssignRequest } from "../generated"
 import type { ApplicantListRow } from "../util/admissions-list"
 import {
     bulkAssign,
@@ -7,7 +8,6 @@ import {
     chunk,
     MAX_BULK_ASSIGNMENTS,
     withAssignedReviewer,
-    type ApplicantsReviewerAssignRequest,
 } from "../util/bulk-assign"
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))

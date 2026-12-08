@@ -110,6 +110,29 @@ export type ApplicantTagUpdateResponse = AdmissionDecision & {
     tag: ApplicantTag;
 };
 
+export type ApplicantsReviewerAssignRequest = {
+    reviewerId: UserId;
+    /**
+     * The applicants whose applications to assign (duplicates count once)
+     */
+    userIds: Array<UserId>;
+};
+
+export type ApplicantsReviewerAssignResponse = {
+    /**
+     * Applications the reviewer was newly assigned to
+     */
+    assigned: Array<UserId>;
+    /**
+     * Applications the reviewer was already assigned to or had already scored, left unchanged
+     */
+    alreadyAssigned: Array<UserId>;
+    /**
+     * User IDs with no submitted application
+     */
+    notFound: Array<UserId>;
+};
+
 export type ApplicationReview = {
     /**
      * Legacy single score from before the rubric, null for rubric reviews
@@ -1497,6 +1520,34 @@ export type GetAdmissionApplicantsEmailsResponses = {
 
 export type GetAdmissionApplicantsEmailsResponse = GetAdmissionApplicantsEmailsResponses[keyof GetAdmissionApplicantsEmailsResponses];
 
+export type PutAdmissionApplicantsReviewersData = {
+    body?: ApplicantsReviewerAssignRequest;
+    path?: never;
+    query?: never;
+    url: '/admission/applicants/reviewers/';
+};
+
+export type PutAdmissionApplicantsReviewersErrors = {
+    /**
+     * The reviewer is not a staff member
+     */
+    400: {
+        error: 'ReviewerNotStaff';
+        message: 'The reviewer must be a staff member';
+    };
+};
+
+export type PutAdmissionApplicantsReviewersError = PutAdmissionApplicantsReviewersErrors[keyof PutAdmissionApplicantsReviewersErrors];
+
+export type PutAdmissionApplicantsReviewersResponses = {
+    /**
+     * What was assigned
+     */
+    200: ApplicantsReviewerAssignResponse;
+};
+
+export type PutAdmissionApplicantsReviewersResponse = PutAdmissionApplicantsReviewersResponses[keyof PutAdmissionApplicantsReviewersResponses];
+
 export type PutAdmissionApplicantsByIdTagData = {
     body?: ApplicantTagUpdateRequest;
     path: {
@@ -1659,6 +1710,13 @@ export type PutAdmissionReviewByIdReviewersData = {
 };
 
 export type PutAdmissionReviewByIdReviewersErrors = {
+    /**
+     * The reviewer is not a staff member
+     */
+    400: {
+        error: 'ReviewerNotStaff';
+        message: 'The reviewer must be a staff member';
+    };
     /**
      * Couldn't find the application
      */
