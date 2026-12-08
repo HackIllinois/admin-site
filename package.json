@@ -3,7 +3,7 @@
     "version": "0.2.2",
     "private": true,
     "scripts": {
-        "dev": "next dev --turbopack",
+        "dev": "next dev",
         "build": "next build",
         "start": "next start",
         "format:check": "prettier --check '**/*.{ts,js,cjs,json}'",
