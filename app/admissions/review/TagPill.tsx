@@ -1,5 +1,10 @@
 import type { ApplicantTag } from "@/generated"
-import { tagLabel, tagStyle } from "@/util/applicant-tags"
+import { tagLabel, tagStyle, type TagStyle } from "@/util/applicant-tags"
+import {
+    trackLabel,
+    trackStyle,
+    type ApplicantTrack,
+} from "@/util/applicant-tracks"
 import styles from "./style.module.scss"
 
 export function TagPill({
@@ -9,7 +14,27 @@ export function TagPill({
     tag: ApplicantTag
     dot?: boolean
 }) {
-    const s = tagStyle(tag)
+    return <StyledPill label={tagLabel(tag)} style={tagStyle(tag)} dot={dot} />
+}
+
+export function TrackPill({
+    track,
+    dot = false,
+}: {
+    track: ApplicantTrack
+    dot?: boolean
+}) {
+    return (
+        <StyledPill
+            label={trackLabel(track)}
+            style={trackStyle(track)}
+            dot={dot}
+        />
+    )
+}
+
+function StyledPill(props: { label: string; style: TagStyle; dot: boolean }) {
+    const s = props.style
     return (
         <span
             className={styles.pill}
@@ -19,8 +44,8 @@ export function TagPill({
                 borderColor: s.border,
             }}
         >
-            {dot ? <span className={styles.pillDot} /> : null}
-            {tagLabel(tag)}
+            {props.dot ? <span className={styles.pillDot} /> : null}
+            {props.label}
         </span>
     )
 }

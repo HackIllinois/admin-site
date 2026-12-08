@@ -1,7 +1,10 @@
 import { signInUrl, staffAccess } from "@/util/staff-access"
+import { localPreviewEnabled } from "@/util/local-preview"
 import { NextRequest, NextResponse } from "next/server"
 
 export async function middleware(request: NextRequest) {
+    if (localPreviewEnabled()) return NextResponse.next()
+
     const access = await staffAccess(request.cookies.get("jwt")?.value)
     if (access === "staff") return NextResponse.next()
 

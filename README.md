@@ -18,6 +18,11 @@ To run locally, run:
 npm run dev
 ```
 
+To preview the Admissions UI without a backend, set
+`NEXT_PUBLIC_LOCAL_PREVIEW=true` in `.env.local` and restart the dev server.
+This development-only mode shows sample applicants and disables actions; it
+does not authenticate or access live admissions data.
+
 # Email artwork
 
 The email tab uses `util/email-template.ts` for both its preview and the HTML

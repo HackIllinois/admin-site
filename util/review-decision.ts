@@ -1,7 +1,5 @@
 import type { ApplicantTag, ApplicantTagUpdateRequest } from "@/generated"
 
-export type ScoreMode = "keep" | "change"
-
 // Body for PUT /admission/applicants/{id}/tag/. Only ADMITTED_REIMBURSED
 // takes an amount.
 export function tagRequest(
@@ -13,30 +11,6 @@ export function tagRequest(
         : { tag }
 }
 
-function isValidScore(n: number | null): n is number {
-    return n !== null && Number.isInteger(n) && n >= 1 && n <= 5
-}
-
-// The score this reviewer submits: the AI score when kept, else the pick.
-export function scoreToSubmit(
-    mode: ScoreMode,
-    aiScore: number | null,
-    picked: number | null,
-): number | null {
-    const score = mode === "keep" ? aiScore : picked
-    return isValidScore(score) ? score : null
-}
-
-export function isEdited(
-    mode: ScoreMode,
-    aiScore: number | null,
-    picked: number | null,
-): boolean {
-    return mode === "change" && isValidScore(aiScore) && isValidScore(picked)
-        ? picked !== aiScore
-        : false
-}
-
 // Positive dollar amount, or null when the text is not one.
 export function parseReimbursement(text: string): number | null {
     const trimmed = text.trim()
@@ -45,12 +19,9 @@ export function parseReimbursement(text: string): number | null {
     return Number.isFinite(value) && value > 0 ? value : null
 }
 
-export function reviewerStatus(score: number | null): string {
-    return score === null ? "not yet" : `scored ${score}`
-}
-
-export function canRemoveReviewer(score: number | null): boolean {
-    return score === null
+// The backend refuses to remove a reviewer who has scored, on either scale
+export function canRemoveReviewer(scored: boolean): boolean {
+    return !scored
 }
 
 export function initials(name: string): string {

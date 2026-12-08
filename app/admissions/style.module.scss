@@ -34,6 +34,16 @@
     flex-wrap: wrap;
 }
 
+.previewNotice {
+    margin: -8px 0 0;
+    padding: 10px 14px;
+    border: 1px solid $border;
+    border-radius: $radius-control;
+    background: $hover-bg;
+    color: $text-muted;
+    font-size: 13px;
+}
+
 %button {
     height: 40px;
     border-radius: $radius-control;
@@ -45,6 +55,11 @@
     text-decoration: none;
     box-sizing: border-box;
     cursor: pointer;
+
+    &:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
 }
 
 .secondaryButton {
@@ -68,9 +83,14 @@
     color: #fff;
     font-weight: 600;
 
-    &:hover {
+    &:hover:not(:disabled) {
         background: $accent-hover;
     }
+}
+
+.disabledAction {
+    opacity: 0.55;
+    cursor: not-allowed;
 }
 
 .secondaryButton,
@@ -126,32 +146,40 @@
     border-radius: 3px;
 }
 
-.controls {
+.filterPanel {
+    background: $surface;
+    border: 1px solid $border;
+    border-radius: $radius-card;
+    display: flex;
+    flex-direction: column;
+}
+
+.filterTop {
     display: flex;
     gap: 10px;
     flex-wrap: wrap;
-    align-items: center;
+    padding: 14px 16px;
+    border-bottom: 1px solid $border;
 }
 
 .search,
-.reviewerSelect {
+.select {
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 40px;
+    height: 38px;
     border: 1px solid $border-input;
     border-radius: $radius-control;
     background: $surface;
     box-sizing: border-box;
 
     &:focus-within {
-        outline: 2px solid $accent;
-        outline-offset: 2px;
+        @include focus-ring;
     }
 }
 
 .search {
-    flex: 1 1 260px;
+    flex: 1 1 280px;
     padding: 0 12px;
     color: $text-subtle;
 
@@ -167,12 +195,14 @@
     }
 }
 
-.reviewerSelect {
+.select {
+    flex: 0 1 220px;
+    min-width: 160px;
     padding: 0 4px 0 12px;
-    font-size: 13px;
-    color: $text-muted;
 
     select {
+        flex: 1;
+        min-width: 0;
         border: none;
         outline: none;
         background: transparent;
@@ -180,11 +210,16 @@
         font-size: 14px;
         font-weight: 500;
         color: $text;
-        height: 36px;
-        padding-right: 6px;
+        height: 34px;
         cursor: pointer;
-        max-width: 220px;
+        text-overflow: ellipsis;
     }
+}
+
+.selectLabel {
+    font-size: 12px;
+    color: $text-subtle;
+    white-space: nowrap;
 }
 
 .srOnly {
@@ -193,6 +228,33 @@
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
+}
+
+.filterRows {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+}
+
+.filterRow {
+    display: grid;
+    grid-template-columns: 84px 1fr;
+    align-items: start;
+    gap: 12px;
+
+    @include phone {
+        grid-template-columns: 1fr;
+        gap: 6px;
+    }
+}
+
+.rowLabel {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: $text-subtle;
+    line-height: 30px;
 }
 
 .pills {
@@ -204,10 +266,10 @@
 .pill {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    height: 36px;
-    padding: 0 14px;
-    border-radius: 18px;
+    gap: 6px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 15px;
     font: inherit;
     font-size: 13px;
     font-weight: 500;
@@ -215,11 +277,18 @@
     background: $surface;
     color: $text-nav;
     border: 1px solid $border-input;
+    transition:
+        background-color 0.12s,
+        border-color 0.12s;
+
+    &:hover {
+        background: $hover-bg;
+    }
 
     &[aria-pressed="true"] {
-        background: $text;
-        color: #fff;
-        border-color: $text;
+        background: $selected-bg;
+        color: $accent-hover;
+        border-color: $accent;
     }
 }
 
@@ -231,8 +300,46 @@
 
 .pillCount {
     font-family: $font-mono;
-    font-size: 12px;
-    opacity: 0.75;
+    font-size: 11px;
+    opacity: 0.7;
+}
+
+.filterFooter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+    padding: 0 16px;
+    border-top: 1px solid $border;
+    background: $row-hover-bg;
+    border-radius: 0 0 $radius-card $radius-card;
+}
+
+.resultCount {
+    font-size: 13px;
+    color: $text-muted;
+}
+
+.clearButton {
+    border: none;
+    background: none;
+    padding: 4px 6px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: $accent;
+    cursor: pointer;
+    border-radius: 6px;
+
+    &:hover {
+        color: $accent-hover;
+        text-decoration: underline;
+    }
+
+    &:focus-visible {
+        @include focus-ring;
+    }
 }
 
 .card {
@@ -247,17 +354,89 @@
 }
 
 .table {
-    min-width: 860px;
+    min-width: 1200px;
 }
 
 .gridRow {
     display: grid;
     grid-template-columns:
         minmax(210px, 2fr) minmax(150px, 1.5fr) minmax(110px, 1fr) 70px 90px
-        150px;
+        80px 150px 230px;
     gap: 12px;
     padding: 12px 20px;
     align-items: center;
+}
+
+// Admins get a leading checkbox column for bulk assignment
+.selectable {
+    grid-template-columns:
+        20px minmax(210px, 2fr) minmax(150px, 1.5fr) minmax(110px, 1fr) 70px
+        90px 80px 150px 230px;
+}
+
+.checkCell {
+    display: flex;
+    align-items: center;
+
+    input {
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        accent-color: $accent;
+        cursor: pointer;
+    }
+}
+
+// The link covers every cell after the checkbox and keeps the row's columns
+.rowLink {
+    grid-column: 2 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    align-items: center;
+    color: inherit;
+    text-decoration: none;
+    // Stretch the click area over the row's padding
+    margin: -12px -20px -12px 0;
+    padding: 12px 20px 12px 0;
+}
+
+.selected {
+    background: $selected-bg;
+
+    &:hover {
+        background: $selected-bg;
+    }
+}
+
+.bulkBar {
+    position: sticky;
+    top: 8px;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    padding: 10px 16px;
+    background: $surface;
+    border: 1px solid $accent;
+    border-radius: $radius-card;
+    box-shadow: 0 4px 16px rgb(26 23 20 / 8%);
+}
+
+.bulkCount {
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.bulkOk {
+    font-size: 13px;
+    color: $status-ok;
+}
+
+.bulkError {
+    font-size: 13px;
+    color: $red;
 }
 
 .headRow {
@@ -389,4 +568,11 @@
     p {
         margin: 0;
     }
+}
+
+.highlight {
+    background: #fde68a;
+    color: inherit;
+    border-radius: 2px;
+    padding: 0 1px;
 }

@@ -1,6 +1,6 @@
 import type { ApplicantTag, UserInfo } from "@/generated"
 import { APPLICANT_TAGS } from "@/util/applicant-tags"
-import { canRemoveReviewer, reviewerStatus } from "@/util/review-decision"
+import { canRemoveReviewer } from "@/util/review-decision"
 import type { ReviewerRow } from "@/util/review-reviewers"
 import { TagPill } from "./TagPill"
 import styles from "./style.module.scss"
@@ -10,6 +10,7 @@ type Props = {
     reimbursement: string
     reviewers: ReviewerRow[]
     addable: UserInfo[]
+    canManageReviewers: boolean
     notes: string
     saving: boolean
     busy: boolean
@@ -70,11 +71,12 @@ export function DecisionCard(props: Props) {
                             {r.name}
                             {r.isMe ? " (you)" : ""}
                             <span
-                                className={`${styles.chipStatus} ${r.score !== null ? styles.done : ""}`}
+                                className={`${styles.chipStatus} ${r.scored ? styles.done : ""}`}
                             >
-                                {reviewerStatus(r.score)}
+                                {r.status}
                             </span>
-                            {canRemoveReviewer(r.score) ? (
+                            {props.canManageReviewers &&
+                            canRemoveReviewer(r.scored) ? (
                                 <button
                                     type="button"
                                     className={styles.chipRemove}
@@ -91,24 +93,26 @@ export function DecisionCard(props: Props) {
                             )}
                         </span>
                     ))}
-                    <select
-                        aria-label="Add reviewer"
-                        className={styles.addReviewer}
-                        disabled={disabled}
-                        value=""
-                        onChange={(e) => {
-                            if (e.target.value) {
-                                props.onAddReviewer(e.target.value)
-                            }
-                        }}
-                    >
-                        <option value="">+ Add reviewer</option>
-                        {props.addable.map((u) => (
-                            <option key={u.userId} value={u.userId}>
-                                {u.name}
-                            </option>
-                        ))}
-                    </select>
+                    {props.canManageReviewers ? (
+                        <select
+                            aria-label="Add reviewer"
+                            className={styles.addReviewer}
+                            disabled={disabled}
+                            value=""
+                            onChange={(e) => {
+                                if (e.target.value) {
+                                    props.onAddReviewer(e.target.value)
+                                }
+                            }}
+                        >
+                            <option value="">+ Add reviewer</option>
+                            {props.addable.map((u) => (
+                                <option key={u.userId} value={u.userId}>
+                                    {u.name}
+                                </option>
+                            ))}
+                        </select>
+                    ) : null}
                 </div>
             </div>
 
