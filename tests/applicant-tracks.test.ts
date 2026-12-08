@@ -61,6 +61,14 @@ test("applicantTrack: Pro by challenge result, else Beginner or General", () => 
     assert.equal(applicantTrack(undefined, done), null)
 })
 
+test("a failed decision lookup leaves Pro completion unknown", () => {
+    assert.equal(applicantTrack({ pro: true }, null), null)
+    assert.equal(
+        applicantTrack({ pro: false, hackathonsParticipated: "0" }, null),
+        "BEGINNER",
+    )
+})
+
 function row(userId: string): Applicant {
     return {
         userId,

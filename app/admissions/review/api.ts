@@ -62,8 +62,22 @@ export async function fetchNextId(): Promise<string> {
     return next.userId
 }
 
+// An absent decision is a known result. A failed lookup leaves Pro completion unknown.
+async function loadReviewDecision(id: string) {
+    try {
+        const { data, error, response } =
+            await AdmissionService.getAdmissionRsvpById({ path: { id } })
+        if (data) return data
+        if (response?.status === 404 && error?.error === "DecisionNotFound")
+            return undefined
+    } catch {
+        // The rest of the review can still load when the request fails.
+    }
+    return null
+}
+
 export async function loadReview(id: string): Promise<ReviewData> {
-    const [registration, details, applicants, staff, me, resume, rsvp] =
+    const [registration, details, applicants, staff, me, resume, decision] =
         await Promise.all([
             RegistrationService.getRegistrationUseridById({ path: { id } }),
             AdmissionService.getAdmissionReviewById({ path: { id } }),
@@ -71,7 +85,7 @@ export async function loadReview(id: string): Promise<ReviewData> {
             AuthService.getAuthRolesListInfoByRole({ path: { role: "STAFF" } }),
             AuthService.getAuthRoles(),
             ResumeService.getResumeDownloadById({ path: { id } }),
-            AdmissionService.getAdmissionRsvpById({ path: { id } }),
+            loadReviewDecision(id),
         ])
 
     const row = unwrap(applicants).find((a) => a.userId === id)
@@ -85,9 +99,7 @@ export async function loadReview(id: string): Promise<ReviewData> {
         details: reviewDetails,
         humanTotal: reviewDetails.humanTotal,
         tag: row?.tag ?? "IN_REVIEW",
-        // No decision yet (or it failed to load) counts as challenge not done,
-        // matching the applicants list.
-        track: applicantTrack(reg, rsvp.error ? undefined : rsvp.data),
+        track: applicantTrack(reg, decision),
         // Pending (unscored) reviewers appear here, not in the review details.
         reviewers: row?.reviewers ?? [],
         // A missing resume is not fatal; the page shows a note instead.

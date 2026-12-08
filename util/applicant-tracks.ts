@@ -74,9 +74,9 @@ export function applicantTrack(
     registration:
         | Pick<RegistrationApplicationDraft, "pro" | "hackathonsParticipated">
         | undefined,
-    decision: Pick<AdmissionDecision, "correctProChallenge"> | undefined,
+    decision: Pick<AdmissionDecision, "correctProChallenge"> | null | undefined,
 ): ApplicantTrack | null {
-    if (!registration) return null
+    if (!registration || (registration.pro && decision === null)) return null
     if (registration.pro)
         return decision?.correctProChallenge ? "PRO_DONE" : "PRO_NOT_DONE"
     return isBeginner(registration.hackathonsParticipated)

@@ -80,6 +80,7 @@ export function ReviewPage() {
         // An earlier rubric loads into the form so saving edits it
         const rubric = readRubric(mine)
         setData(d)
+        setSaving(false)
         setTag(d.tag)
         setReimbursement("")
         // Earlier notes load into the box, so saving edits them, not erases them.
@@ -103,6 +104,7 @@ export function ReviewPage() {
     // No id: find the next application, then put its id in the url.
     useEffect(() => {
         if (id) return
+        setData(null)
         let cancelled = false
         setLoading(true)
         setLoadError(null)
