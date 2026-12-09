@@ -48,6 +48,17 @@ export const EMAIL_IMAGES = [
         label: "Nov 2 newsletter: Take the hardware survey button",
         alt: "Take the hardware survey",
     },
+    // Newsletter, December 9, 2026 (public/email/newsletter-2026-12-09/)
+    {
+        path: "/email/newsletter-2026-12-09/btn_register_now.png",
+        label: "Dec 9 newsletter: Register now button",
+        alt: "Register now",
+    },
+    {
+        path: "/email/newsletter-2026-12-09/btn_take_the_challenge.png",
+        label: "Dec 9 newsletter: Take the challenge button",
+        alt: "Take the HackOutlaws challenge",
+    },
 ] as const
 
 export function emailImageUrl(path: string, assetBaseUrl: string): string {
