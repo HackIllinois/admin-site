@@ -47,9 +47,18 @@ const ANSWERS: {
         | "eventSuggestions"
     title: string
 }[] = [
-    { key: "application1", title: "Application question 1" },
-    { key: "application2", title: "Application question 2" },
-    { key: "application3", title: "Application question 3" },
+    {
+        key: "application1",
+        title: "Tell us about a project you have enjoyed working on, technical or non-technical."
+    },
+    {
+        key: "application2",
+        title: "Pick a product you like: what's one thing you'd change to make it better and why?"
+    },
+    {
+        key: "application3",
+        title: "Why are you interested in attending hackathons, and what do you hope to gain out of HackIllinois?"
+    },
     { key: "applicationOptional", title: "Optional question" },
     { key: "hardwareInterest", title: "Hardware interest" },
     { key: "firstHackathonReason", title: "Why this is their first hackathon" },
