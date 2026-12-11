@@ -599,6 +599,11 @@
         @include focus-ring;
     }
 
+    // On automatically: the reviewer cannot change it
+    &:has(input:disabled) {
+        cursor: default;
+    }
+
     input {
         accent-color: $accent;
         margin: 0;

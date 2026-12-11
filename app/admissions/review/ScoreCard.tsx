@@ -2,6 +2,7 @@ import {
     BOOSTER_OPTIONS,
     BOOSTER_POINTS,
     RUBRIC_MAX_TOTAL,
+    boosterCheckState,
     rubricTotal,
     type BoosterChecks,
 } from "@/util/review-rubric"
@@ -66,6 +67,7 @@ function ScorePicker(props: {
 
 export function ScoreCard(props: Props) {
     const { aiScore, technical, passion, disabled } = props
+    const autoReferral = props.autoReferralReason !== null
     const total =
         technical !== null && passion !== null
             ? rubricTotal(
@@ -73,7 +75,7 @@ export function ScoreCard(props: Props) {
                   passion,
                   props.boosters,
                   props.fourPlusHackathons,
-                  props.autoReferralReason !== null,
+                  autoReferral,
               )
             : null
 
@@ -138,21 +140,32 @@ export function ScoreCard(props: Props) {
 
             <fieldset className={styles.boosters} disabled={disabled}>
                 <legend className={styles.rubricLabel}>Boosters</legend>
-                {BOOSTER_OPTIONS.map((option) => (
-                    <label key={option.key} className={styles.booster}>
-                        <input
-                            type="checkbox"
-                            checked={props.boosters[option.key]}
-                            onChange={(e) =>
-                                props.onBooster(option.key, e.target.checked)
-                            }
-                        />
-                        <span>{option.label}</span>
-                        <span className={styles.boosterPoints}>
-                            +{option.points}
-                        </span>
-                    </label>
-                ))}
+                {BOOSTER_OPTIONS.map((option) => {
+                    const { checked, locked } = boosterCheckState(
+                        option.key,
+                        props.boosters,
+                        autoReferral,
+                    )
+                    return (
+                        <label key={option.key} className={styles.booster}>
+                            <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={locked}
+                                onChange={(e) =>
+                                    props.onBooster(
+                                        option.key,
+                                        e.target.checked,
+                                    )
+                                }
+                            />
+                            <span>{option.label}</span>
+                            <span className={styles.boosterPoints}>
+                                +{option.points}
+                            </span>
+                        </label>
+                    )
+                })}
                 {props.fourPlusHackathons ? (
                     <p className={styles.small} style={{ margin: 0 }}>
                         Hackathon booster (+{BOOSTER_POINTS.hackathons}) is on
@@ -163,8 +176,7 @@ export function ScoreCard(props: Props) {
                 {props.autoReferralReason !== null ? (
                     <p className={styles.small} style={{ margin: 0 }}>
                         Referral booster (+{BOOSTER_POINTS.referral}) is on
-                        automatically: {props.autoReferralReason}. The referral
-                        checkmark doesn&apos;t add more.
+                        automatically: {props.autoReferralReason}.
                     </p>
                 ) : null}
             </fieldset>
