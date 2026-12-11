@@ -49,6 +49,32 @@ test("the hackathon booster counts once, from 4+ hackathons or a win", () => {
     )
 })
 
+test("the referral booster counts once, automatic or from the checkmark", () => {
+    assert.equal(rubricTotal(3, 3, NO_BOOSTERS, false, true), 7)
+    assert.equal(
+        rubricTotal(3, 3, { ...NO_BOOSTERS, referral: true }, false, true),
+        7,
+    )
+    assert.equal(rubricTotal(3, 3, NO_BOOSTERS, false, false), 6)
+    assert.equal(rubricTotal(5, 5, ALL, true, true), 16)
+})
+
+test("readRubric reads the automatic referral booster and uses it for a missing total", () => {
+    const rubric = readRubric({
+        technical: 3,
+        passion: 3,
+        boosters: {
+            ...NO_BOOSTERS,
+            autoReferral: true,
+            fourPlusHackathons: false,
+            hackathons: false,
+        },
+    })
+    assert.equal(rubric.boosters?.autoReferral, true)
+    assert.equal(rubric.boosters?.referral, false)
+    assert.equal(rubric.total, 7)
+})
+
 test("hasFourPlusHackathons reads the leading number like the backend", () => {
     assert.equal(hasFourPlusHackathons("4+"), true)
     assert.equal(hasFourPlusHackathons("10"), true)
@@ -65,6 +91,7 @@ test("readRubric handles rubric, legacy and pending reviews", () => {
         boosters: {
             ...NO_BOOSTERS,
             projects: true,
+            autoReferral: false,
             fourPlusHackathons: false,
             hackathons: false,
         },
@@ -97,6 +124,8 @@ test("readRubric treats a missing referral as false and fills a missing total", 
         } as never,
     })
     assert.equal(rubric.boosters?.referral, false)
+    // Responses from before the referral system have no autoReferral either
+    assert.equal(rubric.boosters?.autoReferral, false)
     assert.equal(rubric.total, 8)
 })
 

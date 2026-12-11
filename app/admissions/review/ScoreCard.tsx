@@ -16,6 +16,8 @@ type Props = {
     boosters: BoosterChecks
     // The applicant reported 4+ hackathons, so the hackathon booster is on
     fourPlusHackathons: boolean
+    // Why the referral booster is on automatically, or null if it is not
+    autoReferralReason: string | null
     // This reviewer's score from before the rubric, if any
     legacyScore: number | null
     disabled: boolean
@@ -71,6 +73,7 @@ export function ScoreCard(props: Props) {
                   passion,
                   props.boosters,
                   props.fourPlusHackathons,
+                  props.autoReferralReason !== null,
               )
             : null
 
@@ -155,6 +158,13 @@ export function ScoreCard(props: Props) {
                         Hackathon booster (+{BOOSTER_POINTS.hackathons}) is on
                         automatically: they&apos;ve been to 4 or more
                         hackathons. A hackathon win doesn&apos;t add more.
+                    </p>
+                ) : null}
+                {props.autoReferralReason !== null ? (
+                    <p className={styles.small} style={{ margin: 0 }}>
+                        Referral booster (+{BOOSTER_POINTS.referral}) is on
+                        automatically: {props.autoReferralReason}. The referral
+                        checkmark doesn&apos;t add more.
                     </p>
                 ) : null}
             </fieldset>

@@ -34,6 +34,7 @@ import { ScoreCard } from "./ScoreCard"
 import { TagPill, TrackPill } from "./TagPill"
 import { applicantInterest, interestLabel } from "@/util/applicant-interest"
 import { externalUrl } from "@/util/external-url"
+import { autoReferralReason, referralLines } from "@/util/referral"
 import styles from "./style.module.scss"
 
 const ANSWERS: {
@@ -49,15 +50,15 @@ const ANSWERS: {
 }[] = [
     {
         key: "application1",
-        title: "Tell us about a project you have enjoyed working on, technical or non-technical."
+        title: "Tell us about a project you have enjoyed working on, technical or non-technical.",
     },
     {
         key: "application2",
-        title: "Pick a product you like: what's one thing you'd change to make it better and why?"
+        title: "Pick a product you like: what's one thing you'd change to make it better and why?",
     },
     {
         key: "application3",
-        title: "Why are you interested in attending hackathons, and what do you hope to gain out of HackIllinois?"
+        title: "Why are you interested in attending hackathons, and what do you hope to gain out of HackIllinois?",
     },
     { key: "applicationOptional", title: "Optional question" },
     { key: "hardwareInterest", title: "Hardware interest" },
@@ -269,6 +270,7 @@ export function ReviewPage() {
         data.details.reviews.find((r) => r.reviewerId === data.myId),
     ).score
     const fullName = [reg.firstName, reg.lastName].filter(Boolean).join(" ")
+    const referral = referralLines(data.details.referral)
     const names = new Map(data.staff.map((u) => [u.userId, u.name]))
     const reviewers = reviewerRows(data.reviewers, names, data.myId)
     const assigned = new Set(reviewers.map((r) => r.reviewerId))
@@ -323,6 +325,16 @@ export function ReviewPage() {
                             <div>
                                 <dt>Interest</dt>
                                 <dd>{interestLabel(applicantInterest(reg))}</dd>
+                            </div>
+                            <div>
+                                <dt>Referral</dt>
+                                <dd>
+                                    {referral.length > 0
+                                        ? referral.map((line) => (
+                                              <div key={line}>{line}</div>
+                                          ))
+                                        : "—"}
+                                </dd>
                             </div>
                             <div>
                                 <dt>Portfolio</dt>
@@ -418,6 +430,9 @@ export function ReviewPage() {
                         boosters={boosters}
                         fourPlusHackathons={hasFourPlusHackathons(
                             reg.hackathonsParticipated,
+                        )}
+                        autoReferralReason={autoReferralReason(
+                            data.details.referral,
                         )}
                         legacyScore={myLegacyScore}
                         disabled={saving}

@@ -518,6 +518,16 @@
     color: $red;
 }
 
+.referred {
+    margin-left: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: $accent-hover;
+    background: $selected-bg;
+    border-radius: 4px;
+    padding: 1px 5px;
+}
+
 .edited {
     font-size: 11px;
     font-weight: 600;

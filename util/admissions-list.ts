@@ -7,6 +7,11 @@ import type {
 import { APPLICANT_TAGS } from "./applicant-tags"
 import { isScoredReview } from "./review-rubric"
 import {
+    matchesReferralSource,
+    readReferral,
+    type ReferralSourceFilter,
+} from "./referral"
+import {
     APPLICANT_TRACKS,
     applicantTrack,
     type ApplicantTrack,
@@ -53,6 +58,7 @@ export type ListFilters = {
     tag: TagFilter
     school?: string | null
     boosters?: BoosterFilter[]
+    referralSource?: ReferralSourceFilter
     track?: TrackFilter
     interest?: InterestFilter
 }
@@ -88,6 +94,9 @@ function matchesBooster(
     boosters: BoosterFilter[],
 ): boolean {
     if (boosters.length === 0) return true
+    // The automatic referral booster needs no review to be on
+    if (boosters.includes("referral") && readReferral(row.referral).booster)
+        return true
     return row.reviewers.some((review) =>
         boosters.some((booster) => review.boosters?.[booster] === true),
     )
@@ -200,6 +209,8 @@ export function filterApplicants<T extends ApplicantListRow>(
         )
             return
         if (!matchesBooster(r, filters.boosters ?? [])) return
+        if (!matchesReferralSource(r.referral, filters.referralSource ?? "all"))
+            return
         if (!matchesTrack(r, filters.track ?? "all")) return
         if (!matchesInterest(r.interest, filters.interest ?? "all")) return
         const rank = q ? queryRank(r, q) : 0
