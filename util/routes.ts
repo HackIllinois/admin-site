@@ -11,6 +11,7 @@ import {
     faUser,
     faUserCheck,
     faUserClock,
+    faUserPlus,
     faUserTie,
     faUsers,
 } from "@fortawesome/free-solid-svg-icons"
@@ -26,6 +27,13 @@ export const routes = [
         name: "Admissions",
         staffOnly: true,
         icon: faUsers,
+    },
+    {
+        path: "/referrals",
+        group: "people" as NavGroupId,
+        name: "Referrals",
+        staffOnly: true,
+        icon: faUserPlus,
     },
     {
         path: "/notifications",

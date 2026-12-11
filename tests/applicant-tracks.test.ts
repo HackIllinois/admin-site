@@ -78,6 +78,12 @@ function row(userId: string): Applicant {
         reviewers: [],
         aiScore: null,
         humanTotal: null,
+        referral: {
+            referred: false,
+            booster: false,
+            emailReferrers: [],
+            link: null,
+        },
         aiGradeFailed: false,
         finalScore: null,
         edited: false,

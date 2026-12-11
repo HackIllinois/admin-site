@@ -72,6 +72,7 @@ export type Applicant = {
      * Average total of the rubric reviews, or null if there are none (legacy scores are not included)
      */
     humanTotal: number | null;
+    referral: ApplicantReferral;
     aiScore: number | null;
     finalScore: number | null;
     edited: boolean;
@@ -84,6 +85,33 @@ export type Applicant = {
 
 export type ApplicantEmails = {
     emails: Array<string>;
+};
+
+export type ApplicantReferral = {
+    /**
+     * Has an email referral, or came through a referral link
+     */
+    referred: boolean;
+    /**
+     * The referral booster is automatic: there is an email referral, or the link is active and gives the booster
+     */
+    booster: boolean;
+    emailReferrers: Array<{
+        userId: UserId;
+        /**
+         * The staff member's name, or null if unknown
+         */
+        name: string | null;
+    }>;
+    /**
+     * The referral link the applicant came through, or null
+     */
+    link: {
+        code: ReferralCode;
+        label: string;
+        givesBooster: boolean;
+        active: boolean;
+    } | null;
 };
 
 export type ApplicantRsvp = {
@@ -155,6 +183,7 @@ export type ApplicationReviewDetails = {
      * Average total of the rubric reviews, or null if there are none (legacy scores are not included)
      */
     humanTotal: number | null;
+    referral: ApplicantReferral;
     aiScore: number | null;
     aiReasons: Array<string>;
     aiGradedAt: number | null;
@@ -587,6 +616,10 @@ export type DirectoryMe = {
      */
     education: string | null;
     /**
+     * Whether you registered. If so, your name, email and school come from registration and can't be edited.
+     */
+    registered: boolean;
+    /**
      * Hackers you added as teammates
      */
     added: Array<UserId>;
@@ -622,11 +655,16 @@ export type DirectoryProfile = {
     skills: Array<string>;
     interests: Array<string>;
     why: string;
-    seeking: number;
+    roles: Array<'hacker' | 'sponsor' | 'mentor' | 'judge' | 'staff'>;
     /**
-     * How many people are already on their team, not counting them
+     * Has their own idea, or will build anything
      */
-    teamSize: number;
+    idea: 'own' | 'any';
+    lookingForTeam: boolean;
+    /**
+     * How many teammates they want, if they said. Null unless lookingForTeam
+     */
+    seeking: number | null;
     pace: 'any' | 'mild' | 'medium' | 'maxxed';
     lookingFor: string;
     contact: DirectoryContact;
@@ -642,8 +680,10 @@ export type DirectoryProfileUpdate = {
     skills?: Array<string>;
     interests?: Array<string>;
     why?: string;
-    seeking?: number;
-    teamSize?: number;
+    roles?: Array<'hacker' | 'sponsor' | 'mentor' | 'judge' | 'staff'>;
+    idea?: 'own' | 'any';
+    lookingForTeam?: boolean;
+    seeking?: number | null;
     pace?: 'any' | 'mild' | 'medium' | 'maxxed';
     lookingFor?: string;
     contact?: DirectoryContact;
@@ -990,6 +1030,119 @@ export type RsvpStatistic = {
  */
 export type RedirectUrl = string;
 
+export type ReferralClaimRequest = {
+    code: string;
+};
+
+export type ReferralClaimResponse = {
+    /**
+     * False if the code is unknown or inactive, registration is closed, or the user already has a claim
+     */
+    claimed: boolean;
+};
+
+/**
+ * The code in a referral link: hackillinois.org/?ref=<code>
+ */
+export type ReferralCode = string;
+
+export type ReferralEmail = {
+    id: ReferralMongoId;
+    email: string;
+    referrerId: UserId;
+    /**
+     * The staff member's name, or null if unknown
+     */
+    referrerName: string | null;
+    /**
+     * Epoch milliseconds
+     */
+    createdAt: number;
+    /**
+     * How far the person with this email is in registration
+     */
+    status: 'NOT_STARTED' | 'DRAFT' | 'SUBMITTED';
+    /**
+     * The user ID of the applicant with this email, or null until they start an application
+     */
+    userId: string | null;
+};
+
+export type ReferralEmailCreateRequest = {
+    /**
+     * The email of the Google account the person applies with
+     */
+    email: string;
+};
+
+export type ReferralLink = {
+    code: ReferralCode;
+    label: string;
+    givesBooster: boolean;
+    active: boolean;
+    /**
+     * Empty if there are none
+     */
+    notes: string;
+    createdBy: UserId;
+    /**
+     * The admin's name, or null if unknown
+     */
+    createdByName: string | null;
+    /**
+     * Epoch milliseconds
+     */
+    createdAt: number;
+    counts: ReferralLinkCounts;
+};
+
+export type ReferralLinkCounts = {
+    /**
+     * People who signed in after they opened the link
+     */
+    claims: number;
+    /**
+     * Claims with a draft application and no submission
+     */
+    drafts: number;
+    /**
+     * Claims with a submitted application
+     */
+    submitted: number;
+    /**
+     * Claims with an accepted admission decision
+     */
+    admitted: number;
+    /**
+     * Admitted claims who accepted their RSVP
+     */
+    rsvpAccepted: number;
+};
+
+export type ReferralLinkCreateRequest = {
+    code: ReferralCode;
+    label: string;
+    /**
+     * Applicants who come through the link get the referral booster. Cannot be changed later.
+     */
+    givesBooster: boolean;
+    notes?: string;
+};
+
+export type ReferralLinkUpdateRequest = {
+    label?: string;
+    /**
+     * An inactive link takes no new claims and gives no booster. Its claims are kept.
+     */
+    active?: boolean;
+    /**
+     * Send an empty string to clear
+     */
+    notes?: string;
+};
+
+export type ReferralMongoId = string;
+
 export type RegisterDeviceToken = {
     deviceToken: string;
 };
@@ -1198,6 +1351,10 @@ export type ReviewBoosters = {
      * Referred by someone we know
      */
     referral: boolean;
+    /**
+     * Automatic: the applicant has an email referral, or came through a referral link that gives the booster. The referral booster is autoReferral or referral (1 point either way)
+     */
+    autoReferral: boolean;
     /**
      * Automatic: the applicant has been to 4 or more hackathons
      */
@@ -1533,7 +1690,7 @@ export type PutAdmissionApplicantsReviewersErrors = {
      */
     400: {
         error: 'ReviewerNotStaff';
-        message: 'The reviewer must be a staff member';
+        message: 'The reviewer must be a staff member or admin';
     };
 };
 
@@ -1715,7 +1872,7 @@ export type PutAdmissionReviewByIdReviewersErrors = {
      */
     400: {
         error: 'ReviewerNotStaff';
-        message: 'The reviewer must be a staff member';
+        message: 'The reviewer must be a staff member or admin';
     };
     /**
      * Couldn't find the application
@@ -3035,11 +3192,11 @@ export type PatchDirectoryMeData = {
 
 export type PatchDirectoryMeErrors = {
     /**
-     * teamSize plus seeking is more than one team can hold, nothing was changed
+     * A published profile can't go back to a draft, nothing was changed
      */
     400: {
-        error: 'TeamTooBig';
-        message: "Your team and the teammates you're looking for can't add up to more than 3";
+        error: 'CannotUnpublish';
+        message: 'A published profile stays in the directory. You can still edit it.';
     };
     /**
      * Only admitted hackers and staff can use the directory
@@ -4768,6 +4925,234 @@ export type PostPuzzleSubmitByQidResponses = {
 };
 
 export type PostPuzzleSubmitByQidResponse = PostPuzzleSubmitByQidResponses[keyof PostPuzzleSubmitByQidResponses];
+
+export type PostReferralClaimData = {
+    body?: ReferralClaimRequest;
+    path?: never;
+    query?: never;
+    url: '/referral/claim/';
+};
+
+export type PostReferralClaimResponses = {
+    /**
+     * If a claim was recorded
+     */
+    200: ReferralClaimResponse;
+};
+
+export type PostReferralClaimResponse = PostReferralClaimResponses[keyof PostReferralClaimResponses];
+
+export type GetReferralEmailData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/referral/email/';
+};
+
+export type GetReferralEmailResponses = {
+    /**
+     * The email referrals, newest first
+     */
+    200: Array<ReferralEmail>;
+};
+
+export type GetReferralEmailResponse = GetReferralEmailResponses[keyof GetReferralEmailResponses];
+
+export type PostReferralEmailData = {
+    body?: ReferralEmailCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/referral/email/';
+};
+
+export type PostReferralEmailErrors = {
+    /**
+     * You have already referred this email
+     */
+    409: {
+        error: 'ReferralEmailExists';
+        message: 'You have already referred this email';
+    };
+};
+
+export type PostReferralEmailError = PostReferralEmailErrors[keyof PostReferralEmailErrors];
+
+export type PostReferralEmailResponses = {
+    /**
+     * The new email referral
+     */
+    201: ReferralEmail;
+};
+
+export type PostReferralEmailResponse = PostReferralEmailResponses[keyof PostReferralEmailResponses];
+
+export type GetReferralEmailAllData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/referral/email/all/';
+};
+
+export type GetReferralEmailAllResponses = {
+    /**
+     * The email referrals, newest first
+     */
+    200: Array<ReferralEmail>;
+};
+
+export type GetReferralEmailAllResponse = GetReferralEmailAllResponses[keyof GetReferralEmailAllResponses];
+
+export type DeleteReferralEmailByIdData = {
+    body?: never;
+    path: {
+        id: ReferralMongoId;
+    };
+    query?: never;
+    url: '/referral/email/{id}/';
+};
+
+export type DeleteReferralEmailByIdErrors = {
+    /**
+     * The referral belongs to another staff member
+     */
+    403: {
+        error: 'ReferralEmailNotYours';
+        message: "Only an admin can remove another staff member's referral";
+    };
+    /**
+     * Failed to find the email referral
+     */
+    404: {
+        error: 'NotFound';
+        message: 'Failed to find the email referral';
+    };
+};
+
+export type DeleteReferralEmailByIdError = DeleteReferralEmailByIdErrors[keyof DeleteReferralEmailByIdErrors];
+
+export type DeleteReferralEmailByIdResponses = {
+    /**
+     * Successfully removed
+     */
+    200: {
+        success: true;
+    };
+};
+
+export type DeleteReferralEmailByIdResponse = DeleteReferralEmailByIdResponses[keyof DeleteReferralEmailByIdResponses];
+
+export type GetReferralLinkData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/referral/link/';
+};
+
+export type GetReferralLinkResponses = {
+    /**
+     * The referral links, newest first
+     */
+    200: Array<ReferralLink>;
+};
+
+export type GetReferralLinkResponse = GetReferralLinkResponses[keyof GetReferralLinkResponses];
+
+export type PostReferralLinkData = {
+    body?: ReferralLinkCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/referral/link/';
+};
+
+export type PostReferralLinkErrors = {
+    /**
+     * A referral link with this code already exists
+     */
+    409: {
+        error: 'ReferralCodeInUse';
+        message: 'A referral link with this code already exists';
+    };
+};
+
+export type PostReferralLinkError = PostReferralLinkErrors[keyof PostReferralLinkErrors];
+
+export type PostReferralLinkResponses = {
+    /**
+     * The new referral link
+     */
+    201: ReferralLink;
+};
+
+export type PostReferralLinkResponse = PostReferralLinkResponses[keyof PostReferralLinkResponses];
+
+export type DeleteReferralLinkByCodeData = {
+    body?: never;
+    path: {
+        code: string;
+    };
+    query?: never;
+    url: '/referral/link/{code}/';
+};
+
+export type DeleteReferralLinkByCodeErrors = {
+    /**
+     * The link has claims
+     */
+    400: {
+        error: 'ReferralLinkHasClaims';
+        message: 'This link has claims, so it cannot be deleted. Turn it off instead';
+    };
+    /**
+     * Failed to find the referral link
+     */
+    404: {
+        error: 'NotFound';
+        message: 'Failed to find the referral link';
+    };
+};
+
+export type DeleteReferralLinkByCodeError = DeleteReferralLinkByCodeErrors[keyof DeleteReferralLinkByCodeErrors];
+
+export type DeleteReferralLinkByCodeResponses = {
+    /**
+     * Successfully deleted
+     */
+    200: {
+        success: true;
+    };
+};
+
+export type DeleteReferralLinkByCodeResponse = DeleteReferralLinkByCodeResponses[keyof DeleteReferralLinkByCodeResponses];
+
+export type PutReferralLinkByCodeData = {
+    body?: ReferralLinkUpdateRequest;
+    path: {
+        code: string;
+    };
+    query?: never;
+    url: '/referral/link/{code}/';
+};
+
+export type PutReferralLinkByCodeErrors = {
+    /**
+     * Failed to find the referral link
+     */
+    404: {
+        error: 'NotFound';
+        message: 'Failed to find the referral link';
+    };
+};
+
+export type PutReferralLinkByCodeError = PutReferralLinkByCodeErrors[keyof PutReferralLinkByCodeErrors];
+
+export type PutReferralLinkByCodeResponses = {
+    /**
+     * The updated referral link
+     */
+    200: ReferralLink;
+};
+
+export type PutReferralLinkByCodeResponse = PutReferralLinkByCodeResponses[keyof PutReferralLinkByCodeResponses];
 
 export type GetRegistrationData = {
     body?: never;
@@ -6685,5 +7070,5 @@ export type PostVersionIosByVersionResponses = {
 export type PostVersionIosByVersionResponse = PostVersionIosByVersionResponses[keyof PostVersionIosByVersionResponses];
 
 export type ClientOptions = {
-    baseUrl: 'https://adonix.hackillinois.org' | (string & {});
+    baseUrl: 'http://localhost:3000' | (string & {});
 };

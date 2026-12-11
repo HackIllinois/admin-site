@@ -47,6 +47,11 @@ import {
 import { bulkAssignReviewer, errorMessage } from "./review/api"
 import styles from "./style.module.scss"
 import { localPreviewEnabled } from "@/util/local-preview"
+import {
+    referralLines,
+    referralSourceOptions,
+    type ReferralSourceFilter,
+} from "@/util/referral"
 import { admissionsPreviewApplicants } from "@/util/admissions-preview"
 
 type LoadState =
@@ -167,6 +172,8 @@ export default function Admissions() {
     const [boosters, setBoosters] = useState<BoosterFilter[]>([])
     const [track, setTrack] = useState<TrackFilter>("all")
     const [interest, setInterest] = useState<InterestFilter>("all")
+    const [referralSource, setReferralSource] =
+        useState<ReferralSourceFilter>("all")
     const [assignContext, setAssignContext] = useState<{
         myId: string
         reviewers: UserInfo[]
@@ -179,6 +186,14 @@ export default function Admissions() {
         text: string
     } | null>(null)
     const selectAllRef = useRef<HTMLInputElement>(null)
+
+    // The Referrals page links here with a referral source
+    useEffect(() => {
+        const source = new URLSearchParams(window.location.search).get(
+            "referral",
+        )
+        if (source) setReferralSource(source)
+    }, [])
 
     useEffect(() => {
         if (localPreview) return
@@ -243,6 +258,10 @@ export default function Admissions() {
     const stats = useMemo(() => computeStats(allRows), [allRows])
     const options = useMemo(() => reviewerOptions(allRows), [allRows])
     const schools = useMemo(() => schoolOptions(allRows), [allRows])
+    const referralSources = useMemo(
+        () => referralSourceOptions(allRows, referralSource),
+        [allRows, referralSource],
+    )
     const counts = useMemo(
         () => tagCounts(allRows, reviewer),
         [allRows, reviewer],
@@ -263,10 +282,21 @@ export default function Admissions() {
                 tag,
                 school,
                 boosters,
+                referralSource,
                 track,
                 interest,
             }),
-        [allRows, query, reviewer, tag, school, boosters, track, interest],
+        [
+            allRows,
+            query,
+            reviewer,
+            tag,
+            school,
+            boosters,
+            referralSource,
+            track,
+            interest,
+        ],
     )
 
     const activeFilters = [
@@ -277,6 +307,7 @@ export default function Admissions() {
         track !== "all",
         interest !== "all",
         boosters.length > 0,
+        referralSource !== "all",
     ].filter(Boolean).length
 
     const canAssign = assignContext !== null
@@ -363,6 +394,7 @@ export default function Admissions() {
         setTrack("all")
         setInterest("all")
         setBoosters([])
+        setReferralSource("all")
     }
 
     return (
@@ -486,6 +518,19 @@ export default function Admissions() {
                             onChange={(e) => setSchool(e.target.value)}
                         >
                             {schools.map((option) => (
+                                <option key={option.value} value={option.value}>
+                                    {option.label}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className={styles.select}>
+                        <span className={styles.selectLabel}>Referral</span>
+                        <select
+                            value={referralSource}
+                            onChange={(e) => setReferralSource(e.target.value)}
+                        >
+                            {referralSources.map((option) => (
                                 <option key={option.value} value={option.value}>
                                     {option.label}
                                 </option>
@@ -811,6 +856,19 @@ export default function Admissions() {
                                                     text={r.name}
                                                     query={query}
                                                 />
+                                                {referralLines(r.referral)
+                                                    .length > 0 && (
+                                                    <span
+                                                        className={
+                                                            styles.referred
+                                                        }
+                                                        title={referralLines(
+                                                            r.referral,
+                                                        ).join(". ")}
+                                                    >
+                                                        referred
+                                                    </span>
+                                                )}
                                             </span>
                                             <span className={styles.email}>
                                                 <Highlight

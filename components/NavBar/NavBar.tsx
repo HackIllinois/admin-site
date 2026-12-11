@@ -25,7 +25,10 @@ export default function NavBar({
 }) {
     const path = usePathname() || ""
     const visibleRoutes = localPreview
-        ? routes.filter((route) => route.path === "/admissions")
+        ? // The pages that have sample data for the local preview
+          routes.filter((route) =>
+              ["/admissions", "/referrals"].includes(route.path),
+          )
         : accessibleRoutes(roles)
     const groups = groupRoutes(visibleRoutes)
 

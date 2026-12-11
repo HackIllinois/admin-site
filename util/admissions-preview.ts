@@ -1,4 +1,6 @@
+import type { ApplicantReferral } from "@/generated"
 import type { ApplicantListRow } from "./admissions-list"
+import { NO_REFERRAL } from "./referral"
 import { rubricTotal, type ReviewBoosters } from "./review-rubric"
 import { APPLICANT_TRACKS } from "./applicant-tracks"
 
@@ -56,13 +58,17 @@ function previewBoosterFlags(index: number): ReviewBoosters {
         influencer: index % 7 === 0,
         hackathonWinner,
         referral: index % 4 === 1,
+        autoReferral: false,
         fourPlusHackathons,
         hackathons: hackathonWinner || fourPlusHackathons,
     }
 }
 
 // Sample rows before withRubric fills in each review's scores and the average
-type PreviewRow = Omit<ApplicantListRow, "reviewers" | "humanTotal"> & {
+type PreviewRow = Omit<
+    ApplicantListRow,
+    "reviewers" | "humanTotal" | "referral"
+> & {
     reviewers: {
         reviewerId: string
         name: string | null
@@ -158,6 +164,30 @@ const previewRows: PreviewRow[] = [
     }),
 ]
 
+// A few sample rows are referred: by a staff member, or through a link
+function previewReferral(index: number): ApplicantReferral {
+    if (index % 5 === 1)
+        return {
+            referred: true,
+            booster: true,
+            emailReferrers: [{ userId: "reviewer-001", name: "Jordan Lee" }],
+            link: null,
+        }
+    if (index % 7 === 3)
+        return {
+            referred: true,
+            booster: false,
+            emailReferrers: [],
+            link: {
+                code: "sample-creator",
+                label: "Sample Creator, Instagram",
+                givesBooster: false,
+                active: true,
+            },
+        }
+    return NO_REFERRAL
+}
+
 // Every track appears, plus a few rows with no track to show the fallback
 // Scored sample reviews become booster reviews; unscored ones stay pending
 function withRubric(row: PreviewRow, index: number): ApplicantListRow {
@@ -193,6 +223,7 @@ function withRubric(row: PreviewRow, index: number): ApplicantListRow {
     return {
         ...row,
         reviewers,
+        referral: previewReferral(index),
         humanTotal: totals.length
             ? totals.reduce((sum, total) => sum + total, 0) / totals.length
             : null,

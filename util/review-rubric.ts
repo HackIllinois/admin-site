@@ -9,10 +9,11 @@ import type {
 // Boosters as the API returns them, with the computed hackathon booster
 export type ReviewBoosters = NonNullable<ApiReviewBoosters>
 
-// Checkmarks a reviewer ticks; the hackathon booster is computed
+// Checkmarks a reviewer ticks; the hackathon booster and the automatic
+// referral booster are computed
 export type BoosterChecks = Omit<
     ReviewBoosters,
-    "fourPlusHackathons" | "hackathons"
+    "fourPlusHackathons" | "hackathons" | "autoReferral"
 >
 
 // Scoring fields of one review. All null for pending reviews; legacy reviews
@@ -83,12 +84,15 @@ export function hasFourPlusHackathons(
 }
 
 // Technical + passion + booster points. The hackathon booster counts once,
-// whether from 4+ hackathons or a hackathon win.
+// whether from 4+ hackathons or a hackathon win. The referral booster counts
+// once, whether automatic (an email referral or a referral link that gives
+// it) or from the reviewer's checkmark.
 export function rubricTotal(
     technical: number,
     passion: number,
     checks: BoosterChecks,
     fourPlusHackathons: boolean,
+    autoReferral = false,
 ): number {
     const hackathons = fourPlusHackathons || checks.hackathonWinner
     return (
@@ -98,7 +102,7 @@ export function rubricTotal(
         (hackathons ? BOOSTER_POINTS.hackathons : 0) +
         (checks.bigCompany ? BOOSTER_POINTS.bigCompany : 0) +
         (checks.influencer ? BOOSTER_POINTS.influencer : 0) +
-        (checks.referral ? BOOSTER_POINTS.referral : 0)
+        (checks.referral || autoReferral ? BOOSTER_POINTS.referral : 0)
     )
 }
 
@@ -127,6 +131,8 @@ export function readRubric(review: MaybeRubric | undefined): ReviewRubric {
         hackathonWinner: b?.hackathonWinner ?? false,
         // Rubric reviews saved before PR #421 have no referral
         referral: b?.referral ?? false,
+        // Responses from before the referral system have no autoReferral
+        autoReferral: b?.autoReferral ?? false,
         fourPlusHackathons: b?.fourPlusHackathons ?? false,
         hackathons: b?.hackathons ?? false,
     }
@@ -143,6 +149,7 @@ export function readRubric(review: MaybeRubric | undefined): ReviewRubric {
                       review.passion,
                       boosters,
                       boosters.fourPlusHackathons,
+                      boosters.autoReferral,
                   ),
     }
 }

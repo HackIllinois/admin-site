@@ -17,7 +17,7 @@ export async function middleware(request: NextRequest) {
 
     return new NextResponse(
         access === "forbidden"
-            ? "Admissions is available to HackIllinois staff."
+            ? "This page is available to HackIllinois staff."
             : "Unable to verify staff access. Please try again.",
         {
             status: access === "forbidden" ? 403 : 503,
@@ -27,5 +27,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-    matcher: "/admissions/:path*",
+    matcher: ["/admissions/:path*", "/referrals/:path*"],
 }

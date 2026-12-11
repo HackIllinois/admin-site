@@ -38,6 +38,12 @@ function row(over: Partial<ApplicantListRow>): ApplicantListRow {
         reviewers: [],
         aiScore: null,
         humanTotal: null,
+        referral: {
+            referred: false,
+            booster: false,
+            emailReferrers: [],
+            link: null,
+        },
         aiGradeFailed: false,
         finalScore: null,
         edited: false,
@@ -175,6 +181,7 @@ test("filterApplicants combines school and booster filters", () => {
         influencer: false,
         hackathonWinner: false,
         referral: false,
+        autoReferral: false,
         fourPlusHackathons: false,
         hackathons: false,
         ...flags,
@@ -304,4 +311,50 @@ test("reviewerNames shows names, with the id when the name is unknown", () => {
         ),
         "Rae Reviewer, r9",
     )
+})
+
+test("filterApplicants filters by referral source, and the referral booster filter needs no review", () => {
+    const staffReferral = {
+        referred: true,
+        booster: true,
+        emailReferrers: [{ userId: "s1", name: "Sam Staff" }],
+        link: null,
+    }
+    const linkReferral = {
+        referred: true,
+        booster: false,
+        emailReferrers: [],
+        link: {
+            code: "jane-doe",
+            label: "Jane Doe",
+            givesBooster: false,
+            active: true,
+        },
+    }
+    const applicants: ApplicantListRow[] = [
+        row({ userId: "by-staff", referral: staffReferral }),
+        row({ userId: "by-link", referral: linkReferral }),
+        row({ userId: "nobody" }),
+    ]
+    const ids = (filters: Partial<Parameters<typeof filterApplicants>[1]>) =>
+        filterApplicants(applicants, {
+            query: "",
+            reviewer: "all",
+            tag: "all",
+            ...filters,
+        }).map((r) => r.userId)
+
+    assert.deepEqual(ids({}), ["by-staff", "by-link", "nobody"])
+    assert.deepEqual(ids({ referralSource: "all" }), [
+        "by-staff",
+        "by-link",
+        "nobody",
+    ])
+    assert.deepEqual(ids({ referralSource: "any" }), ["by-staff", "by-link"])
+    assert.deepEqual(ids({ referralSource: "none" }), ["nobody"])
+    assert.deepEqual(ids({ referralSource: "link:jane-doe" }), ["by-link"])
+    assert.deepEqual(ids({ referralSource: "link:other" }), [])
+    assert.deepEqual(ids({ referralSource: "email:s1" }), ["by-staff"])
+    // Only the staff referral gives the booster, and nobody is reviewed yet
+    assert.deepEqual(ids({ boosters: ["referral"] }), ["by-staff"])
 })

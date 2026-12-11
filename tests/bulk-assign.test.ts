@@ -127,6 +127,12 @@ function row(userId: string, reviewerIds: string[] = []): ApplicantListRow {
             total: null,
         })),
         humanTotal: null,
+        referral: {
+            referred: false,
+            booster: false,
+            emailReferrers: [],
+            link: null,
+        },
         aiScore: null,
         aiGradeFailed: false,
         finalScore: null,

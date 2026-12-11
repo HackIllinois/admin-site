@@ -81,6 +81,7 @@ test("middleware covers direct admissions routes and leaves email assets public"
 
     assert.equal(protectedRoute("/admissions"), true)
     assert.equal(protectedRoute("/admissions/review?id=example"), true)
+    assert.equal(protectedRoute("/referrals"), true)
     assert.equal(protectedRoute("/email/assets/banner.png"), false)
     assert.equal(protectedRoute("/account"), false)
 })
