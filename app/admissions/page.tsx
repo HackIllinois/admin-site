@@ -19,6 +19,7 @@ import {
     computeStats,
     filterApplicants,
     highlightParts,
+    matchesReviewer,
     reviewerNames,
     reviewerOptions,
     schoolOptions,
@@ -49,9 +50,12 @@ import styles from "./style.module.scss"
 import { localPreviewEnabled } from "@/util/local-preview"
 import {
     referralLines,
-    referralSourceOptions,
+    referralSourceGroups,
+    type ReferralLinkSummary,
     type ReferralSourceFilter,
 } from "@/util/referral"
+import { FilterSelect } from "@/components/FilterSelect/FilterSelect"
+import { listLinks } from "../referrals/api"
 import { admissionsPreviewApplicants } from "@/util/admissions-preview"
 
 type LoadState =
@@ -174,6 +178,11 @@ export default function Admissions() {
     const [interest, setInterest] = useState<InterestFilter>("all")
     const [referralSource, setReferralSource] =
         useState<ReferralSourceFilter>("all")
+    // All referral links, so that a link with no applicants yet is a choice.
+    // Only admins can list them; for staff, the links in the rows are used.
+    const [referralLinks, setReferralLinks] = useState<ReferralLinkSummary[]>(
+        [],
+    )
     const [assignContext, setAssignContext] = useState<{
         myId: string
         reviewers: UserInfo[]
@@ -205,6 +214,22 @@ export default function Admissions() {
             cancelled = true
         }
     }, [localPreview])
+
+    const isAdmin = assignContext !== null
+    useEffect(() => {
+        if (!localPreview && !isAdmin) return
+        let cancelled = false
+        listLinks()
+            .then((links) => {
+                if (!cancelled) setReferralLinks(links)
+            })
+            .catch((error) => {
+                console.error("[admissions-list] referral links failed", error)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [localPreview, isAdmin])
 
     useEffect(() => {
         let cancelled = false
@@ -258,9 +283,15 @@ export default function Admissions() {
     const stats = useMemo(() => computeStats(allRows), [allRows])
     const options = useMemo(() => reviewerOptions(allRows), [allRows])
     const schools = useMemo(() => schoolOptions(allRows), [allRows])
+    // Counts follow the reviewer filter, as the pills below do
     const referralSources = useMemo(
-        () => referralSourceOptions(allRows, referralSource),
-        [allRows, referralSource],
+        () =>
+            referralSourceGroups(
+                allRows.filter((r) => matchesReviewer(r, reviewer)),
+                referralSource,
+                referralLinks,
+            ),
+        [allRows, reviewer, referralSource, referralLinks],
     )
     const counts = useMemo(
         () => tagCounts(allRows, reviewer),
@@ -524,19 +555,15 @@ export default function Admissions() {
                             ))}
                         </select>
                     </label>
-                    <label className={styles.select}>
-                        <span className={styles.selectLabel}>Referral</span>
-                        <select
-                            value={referralSource}
-                            onChange={(e) => setReferralSource(e.target.value)}
-                        >
-                            {referralSources.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                    {option.label}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
+                    <FilterSelect
+                        label="Referral"
+                        value={referralSource}
+                        groups={referralSources}
+                        onChange={setReferralSource}
+                        defaultValue="all"
+                        searchLabel="Search links and staff"
+                        emptyText="No link or staff member matches."
+                    />
                 </div>
 
                 <div className={styles.filterRows}>

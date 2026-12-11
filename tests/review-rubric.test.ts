@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
+    boosterCheckState,
     formatHumanTotal,
     hasFourPlusHackathons,
     isScoredReview,
@@ -73,6 +74,35 @@ test("readRubric reads the automatic referral booster and uses it for a missing 
     assert.equal(rubric.boosters?.autoReferral, true)
     assert.equal(rubric.boosters?.referral, false)
     assert.equal(rubric.total, 7)
+})
+
+test("the referral checkmark shows as on and locked when the booster is automatic", () => {
+    assert.deepEqual(boosterCheckState("referral", NO_BOOSTERS, true), {
+        checked: true,
+        locked: true,
+    })
+    // Not automatic: the reviewer's own choice, and they can change it
+    assert.deepEqual(boosterCheckState("referral", NO_BOOSTERS, false), {
+        checked: false,
+        locked: false,
+    })
+    assert.deepEqual(
+        boosterCheckState(
+            "referral",
+            { ...NO_BOOSTERS, referral: true },
+            false,
+        ),
+        { checked: true, locked: false },
+    )
+    // The other checkmarks do not change
+    assert.deepEqual(boosterCheckState("projects", NO_BOOSTERS, true), {
+        checked: false,
+        locked: false,
+    })
+    assert.deepEqual(boosterCheckState("projects", ALL, true), {
+        checked: true,
+        locked: false,
+    })
 })
 
 test("hasFourPlusHackathons reads the leading number like the backend", () => {

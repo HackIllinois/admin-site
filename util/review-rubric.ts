@@ -83,6 +83,19 @@ export function hasFourPlusHackathons(
     return count !== undefined && Number(count) >= MIN_HACKATHONS_FOR_BOOSTER
 }
 
+// How a booster checkmark shows. When the referral booster is on
+// automatically, its checkmark shows as on and the reviewer cannot change it.
+// The stored value stays the reviewer's own choice: if the referral is
+// removed later (or its link is turned off), the booster goes off again.
+export function boosterCheckState(
+    key: keyof BoosterChecks,
+    checks: BoosterChecks,
+    autoReferral: boolean,
+): { checked: boolean; locked: boolean } {
+    const locked = key === "referral" && autoReferral
+    return { checked: checks[key] || locked, locked }
+}
+
 // Technical + passion + booster points. The hackathon booster counts once,
 // whether from 4+ hackathons or a hackathon win. The referral booster counts
 // once, whether automatic (an email referral or a referral link that gives

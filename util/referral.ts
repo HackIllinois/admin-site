@@ -5,6 +5,7 @@ import type {
     ReferralEmail,
     ReferralLink,
 } from "@/generated"
+import type { FilterGroup } from "./filter-select"
 
 export const NO_REFERRAL: ApplicantReferral = {
     referred: false,
@@ -49,46 +50,103 @@ export function matchesReferralSource(
     return true
 }
 
-// Options for the filter: the staff members and links that referred at least
-// one applicant in the list, by name. The selected source is always an
-// option, so a link with no applicants yet can still be shown as selected.
-export function referralSourceOptions(
+// A referral link as the filter needs it. The Links tab has all of them; the
+// applicant rows have only the links that an applicant came through.
+export type ReferralLinkSummary = {
+    code: string
+    label: string
+    active: boolean
+}
+
+// The choices for the referral filter, in sections, each with the number of
+// rows it gives:
+// - all, referred, not referred
+// - Links: each link in `allLinks` and in the rows, so a link shows before
+//   its first applicant arrives
+// - Staff: each staff member who referred an applicant in the rows
+// The selected source is always a choice.
+export function referralSourceGroups(
     rows: { referral?: ApplicantReferral | null }[],
     selected: ReferralSourceFilter = "all",
-): { value: ReferralSourceFilter; label: string }[] {
-    const staff = new Map<string, string>()
-    const links = new Map<string, string>()
-    for (const row of rows) {
-        const { emailReferrers, link } = readReferral(row.referral)
-        for (const r of emailReferrers) {
-            if (!staff.has(r.userId) || r.name)
-                staff.set(r.userId, r.name ?? r.userId)
-        }
-        if (link) links.set(link.code, link.label)
+    allLinks: ReferralLinkSummary[] = [],
+): FilterGroup[] {
+    const staff = new Map<string, { name: string; count: number }>()
+    const links = new Map<
+        string,
+        { label: string; active: boolean; count: number }
+    >()
+    for (const link of allLinks) {
+        links.set(link.code, {
+            label: link.label,
+            active: link.active,
+            count: 0,
+        })
     }
-    const byLabel = (a: [string, string], b: [string, string]) =>
-        a[1].localeCompare(b[1])
+    let referred = 0
+    for (const row of rows) {
+        const referral = readReferral(row.referral)
+        if (referral.referred) referred += 1
+        for (const r of referral.emailReferrers) {
+            const known = staff.get(r.userId)
+            staff.set(r.userId, {
+                name: r.name ?? known?.name ?? r.userId,
+                count: (known?.count ?? 0) + 1,
+            })
+        }
+        const link = referral.link
+        if (link) {
+            const known = links.get(link.code)
+            links.set(link.code, {
+                label: known?.label ?? link.label,
+                active: known?.active ?? link.active,
+                count: (known?.count ?? 0) + 1,
+            })
+        }
+    }
     if (selected.startsWith("link:")) {
         const code = selected.slice("link:".length)
-        if (!links.has(code)) links.set(code, code)
+        if (!links.has(code))
+            links.set(code, { label: code, active: true, count: 0 })
     }
     if (selected.startsWith("email:")) {
         const userId = selected.slice("email:".length)
-        if (!staff.has(userId)) staff.set(userId, userId)
+        if (!staff.has(userId)) staff.set(userId, { name: userId, count: 0 })
     }
     return [
-        { value: "all", label: "All referral sources" },
-        { value: "any", label: "Referred" },
-        { value: "none", label: "Not referred" },
-        ...[...links.entries()].sort(byLabel).map(([code, label]) => ({
-            value: linkSource(code),
-            label: `Link: ${label}`,
-        })),
-        ...[...staff.entries()].sort(byLabel).map(([userId, name]) => ({
-            value: emailSource(userId),
-            label: `Staff: ${name}`,
-        })),
-    ]
+        {
+            options: [
+                { value: "all", label: "All applicants", count: rows.length },
+                { value: "any", label: "Referred", count: referred },
+                {
+                    value: "none",
+                    label: "Not referred",
+                    count: rows.length - referred,
+                },
+            ],
+        },
+        {
+            heading: "Links",
+            options: [...links.entries()]
+                .sort((a, b) => a[1].label.localeCompare(b[1].label))
+                .map(([code, link]) => ({
+                    value: linkSource(code),
+                    label: link.label,
+                    detail: code,
+                    ...(link.active ? {} : { badge: "Off" }),
+                    count: link.count,
+                })),
+        },
+        {
+            heading: "Staff",
+            options: [...staff.entries()]
+                .sort((a, b) => a[1].name.localeCompare(b[1].name))
+                .map(([userId, member]) => ({
+                    value: emailSource(userId),
+                    label: member.name,
+                    count: member.count,
+                })),
+        },
+    ].filter((group) => group.options.length > 0)
 }
 
 // One line per source, for the review page
