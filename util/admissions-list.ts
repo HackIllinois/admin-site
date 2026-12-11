@@ -83,7 +83,10 @@ export function computeStats(rows: ApplicantListRow[]): ListStats {
     }
 }
 
-function matchesReviewer(row: Applicant, reviewer: ReviewerFilter): boolean {
+export function matchesReviewer(
+    row: Applicant,
+    reviewer: ReviewerFilter,
+): boolean {
     if (reviewer === "all") return true
     if (reviewer === "none") return row.reviewers.length === 0
     return row.reviewers.some((v) => v.reviewerId === reviewer)
