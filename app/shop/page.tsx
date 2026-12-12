@@ -7,8 +7,11 @@ import {
     ShopService,
 } from "@/generated"
 import { handleError, useRoles } from "@/util/api-client"
+import { useLiveRefresh } from "@/util/use-live-refresh"
 import { useEffect, useState } from "react"
 import ItemCard, { ItemAddCard } from "./ItemCard"
+
+const AUTO_REFRESH_MS = 30_000
 
 import styles from "./style.module.scss"
 import Loading from "@/components/Loading"
@@ -29,8 +32,9 @@ export default function Shop() {
 
     const roles = useRoles()
 
-    const refresh = () => {
-        setLoading(true)
+    // Silent refreshes (auto-refresh) update stock without the full-page loader.
+    const refresh = (silent = false) => {
+        if (!silent) setLoading(true)
         return ShopService.getShop()
             .then(handleError)
             .then((items) => {
@@ -72,6 +76,9 @@ export default function Shop() {
         refresh()
     }, [])
 
+    // Stock changes as attendees buy items; pause while an item is being edited.
+    useLiveRefresh(() => refresh(true), AUTO_REFRESH_MS, editingItem === null)
+
     if (loading) {
         return <Loading />
     }
@@ -99,7 +106,7 @@ export default function Shop() {
                 <FontAwesomeIcon
                     className={styles.refresh}
                     icon={faSync}
-                    onClick={refresh}
+                    onClick={() => refresh()}
                 />
             </div>
             <Box sx={{ mb: 2 }}>
