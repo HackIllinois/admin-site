@@ -90,7 +90,6 @@ export async function loadLatestAttendeeStats(): Promise<AttendeeStatsSnapshot> 
         EventService.getEventStaff().then(handleError),
     ])
 
-    // Only track this season's events, not ones from past hackathons.
     const eventLookup = buildEventLookup(
         [...events.events, ...staffEvents.events].filter((event) =>
             isCurrentSeasonEvent(event),

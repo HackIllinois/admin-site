@@ -149,6 +149,15 @@
     dd {
         margin: 2px 0 0;
         font-weight: 500;
+        overflow-wrap: anywhere;
+
+        a {
+            color: $accent;
+
+            &:hover {
+                color: $accent-hover;
+            }
+        }
     }
 }
 
@@ -532,4 +541,81 @@
         outline: 2px solid $accent;
         outline-offset: 2px;
     }
+}
+
+.rubricDivider {
+    height: 1px;
+    background: $border;
+    margin: 2px 0;
+}
+
+.rubricLabel {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: $text-nav;
+}
+
+.boosters {
+    border: none;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    legend {
+        padding: 0;
+        margin-bottom: 6px;
+        width: 100%;
+    }
+}
+
+.booster {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    border: 1px solid $border;
+    border-radius: $radius-control;
+    font-size: 13px;
+    color: $text;
+    cursor: pointer;
+
+    &:hover {
+        background: $row-hover-bg;
+    }
+
+    &:has(input:checked) {
+        background: $selected-bg;
+        border-color: $accent;
+    }
+
+    &:has(input:focus-visible) {
+        @include focus-ring;
+    }
+
+    // On automatically: the reviewer cannot change it
+    &:has(input:disabled) {
+        cursor: default;
+    }
+
+    input {
+        accent-color: $accent;
+        margin: 0;
+    }
+
+    span:nth-of-type(1) {
+        flex: 1;
+    }
+}
+
+.boosterPoints {
+    font-family: $font-mono;
+    font-size: 12px;
+    color: $text-subtle;
 }

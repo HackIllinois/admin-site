@@ -5,12 +5,31 @@ import {
     aiScoreText,
     computeStats,
     filterApplicants,
+    highlightParts,
     reviewerNames,
     reviewerOptions,
+    schoolOptions,
     tagCounts,
+    type ApplicantListRow,
 } from "../util/admissions-list"
+import type { ReviewBoosters } from "../util/review-rubric"
 
-function row(over: Partial<Applicant>): Applicant {
+type Reviewer = ApplicantListRow["reviewers"][number]
+
+// A reviewer entry with no booster scores unless given
+function review(
+    r: Pick<Reviewer, "reviewerId" | "name" | "score"> & Partial<Reviewer>,
+): Reviewer {
+    return {
+        technical: null,
+        passion: null,
+        boosters: null,
+        total: null,
+        ...r,
+    }
+}
+
+function row(over: Partial<ApplicantListRow>): ApplicantListRow {
     return {
         userId: "u1",
         name: "Priya Sharma",
@@ -18,6 +37,13 @@ function row(over: Partial<Applicant>): Applicant {
         school: "UIUC",
         reviewers: [],
         aiScore: null,
+        humanTotal: null,
+        referral: {
+            referred: false,
+            booster: false,
+            emailReferrers: [],
+            link: null,
+        },
         aiGradeFailed: false,
         finalScore: null,
         edited: false,
@@ -29,7 +55,9 @@ function row(over: Partial<Applicant>): Applicant {
 const rows: Applicant[] = [
     row({
         userId: "a",
-        reviewers: [{ reviewerId: "r1", name: "Rae Reviewer", score: 4 }],
+        reviewers: [
+            review({ reviewerId: "r1", name: "Rae Reviewer", score: 4 }),
+        ],
         aiScore: 4,
         edited: true,
         tag: "ADMITTED",
@@ -40,8 +68,8 @@ const rows: Applicant[] = [
         email: "marcusj@example.com",
         school: "Purdue University",
         reviewers: [
-            { reviewerId: "r2", name: null, score: null },
-            { reviewerId: "r1", name: "Rae Reviewer", score: null },
+            review({ reviewerId: "r2", name: null, score: null }),
+            review({ reviewerId: "r1", name: "Rae Reviewer", score: null }),
         ],
         aiScore: 3,
     }),
@@ -84,6 +112,55 @@ test("filterApplicants searches name, email and school, ignoring case", () => {
     assert.deepEqual(f("zzz"), [])
 })
 
+test("filterApplicants puts prefix matches first, then word starts", () => {
+    const list = [
+        row({ userId: "contains", name: "Diana Ruiz", email: "d@x.com" }),
+        row({ userId: "word", name: "Ana Mari", email: "z@x.com" }),
+        row({ userId: "prefix", name: "Mariana Lopez", email: "m@x.com" }),
+        row({ userId: "other", name: "Kai Chen", email: "kai@x.com" }),
+    ]
+    const ids = filterApplicants(list, {
+        query: "mari",
+        reviewer: "all",
+        tag: "all",
+    }).map((r) => r.userId)
+    assert.deepEqual(ids, ["prefix", "word"])
+    const ana = filterApplicants(list, {
+        query: "ana",
+        reviewer: "all",
+        tag: "all",
+    }).map((r) => r.userId)
+    assert.deepEqual(ana, ["word", "contains", "prefix"])
+})
+
+test("filterApplicants tolerates null fields from the API", () => {
+    const broken = row({
+        userId: "n",
+        school: null as unknown as string,
+        name: null as unknown as string,
+    })
+    const ids = filterApplicants([broken], {
+        query: "priya",
+        reviewer: "all",
+        tag: "all",
+    }).map((r) => r.userId)
+    assert.deepEqual(ids, ["n"])
+})
+
+test("highlightParts marks every case-insensitive match", () => {
+    assert.deepEqual(highlightParts("Ana Banana", "AN"), [
+        { text: "An", match: true },
+        { text: "a B", match: false },
+        { text: "an", match: true },
+        { text: "an", match: true },
+        { text: "a", match: false },
+    ])
+    assert.deepEqual(highlightParts("UIUC", " "), [
+        { text: "UIUC", match: false },
+    ])
+    assert.deepEqual(highlightParts(null, "x"), [])
+})
+
 test("filterApplicants filters by reviewer, unassigned and tag", () => {
     const f = (reviewer: string, tag: "all" | Applicant["tag"] = "all") =>
         filterApplicants(rows, { query: "", reviewer, tag }).map(
@@ -93,6 +170,69 @@ test("filterApplicants filters by reviewer, unassigned and tag", () => {
     assert.deepEqual(f("none"), ["c"])
     assert.deepEqual(f("r1", "ADMITTED"), ["a"])
     assert.deepEqual(f("all", "REJECTED"), ["c"])
+})
+
+test("filterApplicants combines school and booster filters", () => {
+    const boosters = (
+        flags: Partial<ReviewBoosters>,
+    ): ApplicantListRow["reviewers"][number]["boosters"] => ({
+        projects: false,
+        bigCompany: false,
+        influencer: false,
+        hackathonWinner: false,
+        referral: false,
+        autoReferral: false,
+        fourPlusHackathons: false,
+        hackathons: false,
+        ...flags,
+    })
+    const applicants: ApplicantListRow[] = [
+        row({
+            userId: "projects",
+            school: "UIUC",
+            reviewers: [
+                review({
+                    reviewerId: "r1",
+                    name: "Rae Reviewer",
+                    score: 4,
+                    boosters: boosters({ projects: true }),
+                }),
+            ],
+        }),
+        row({
+            userId: "hackathons",
+            school: "Purdue University",
+            reviewers: [
+                review({
+                    reviewerId: "r2",
+                    name: "Sam Reviewer",
+                    score: 4,
+                    boosters: boosters({ hackathons: true }),
+                }),
+            ],
+        }),
+        row({
+            userId: "none",
+            school: "UIUC",
+        }),
+    ]
+    const ids = filterApplicants(applicants, {
+        query: "",
+        reviewer: "all",
+        tag: "all",
+        school: "uiuc",
+        boosters: ["projects", "hackathons"],
+    }).map((applicant) => applicant.userId)
+    assert.deepEqual(ids, ["projects"])
+    assert.deepEqual(
+        filterApplicants(applicants, {
+            query: "",
+            reviewer: "all",
+            tag: "all",
+            boosters: ["projects", "hackathons"],
+        }).map((applicant) => applicant.userId),
+        ["projects", "hackathons"],
+    )
 })
 
 test("filterApplicants does not change its input", () => {
@@ -130,6 +270,22 @@ test("reviewerOptions lists All, Unassigned, then unique reviewers sorted by id,
     ])
 })
 
+test("schoolOptions lists unique non-empty schools alphabetically", () => {
+    assert.deepEqual(
+        schoolOptions([
+            row({ school: "UIUC" }),
+            row({ school: "Purdue University" }),
+            row({ school: " uiuc " }),
+            row({ school: "" }),
+        ]),
+        [
+            { value: "", label: "All schools" },
+            { value: "Purdue University", label: "Purdue University" },
+            { value: "UIUC", label: "UIUC" },
+        ],
+    )
+})
+
 test("aiScoreText shows the AI score, a dash when ungraded, and AI failed after a failed grade", () => {
     assert.equal(aiScoreText(row({ aiScore: 4 })), "4")
     assert.equal(aiScoreText(row({ aiScore: null })), "—")
@@ -144,11 +300,61 @@ test("reviewerNames shows names, with the id when the name is unknown", () => {
         reviewerNames(
             row({
                 reviewers: [
-                    { reviewerId: "r1", name: "Rae Reviewer", score: 4 },
-                    { reviewerId: "r9", name: null, score: null },
+                    review({
+                        reviewerId: "r1",
+                        name: "Rae Reviewer",
+                        score: 4,
+                    }),
+                    review({ reviewerId: "r9", name: null, score: null }),
                 ],
             }),
         ),
         "Rae Reviewer, r9",
     )
+})
+
+test("filterApplicants filters by referral source, and the referral booster filter needs no review", () => {
+    const staffReferral = {
+        referred: true,
+        booster: true,
+        emailReferrers: [{ userId: "s1", name: "Sam Staff" }],
+        link: null,
+    }
+    const linkReferral = {
+        referred: true,
+        booster: false,
+        emailReferrers: [],
+        link: {
+            code: "jane-doe",
+            label: "Jane Doe",
+            givesBooster: false,
+            active: true,
+        },
+    }
+    const applicants: ApplicantListRow[] = [
+        row({ userId: "by-staff", referral: staffReferral }),
+        row({ userId: "by-link", referral: linkReferral }),
+        row({ userId: "nobody" }),
+    ]
+    const ids = (filters: Partial<Parameters<typeof filterApplicants>[1]>) =>
+        filterApplicants(applicants, {
+            query: "",
+            reviewer: "all",
+            tag: "all",
+            ...filters,
+        }).map((r) => r.userId)
+
+    assert.deepEqual(ids({}), ["by-staff", "by-link", "nobody"])
+    assert.deepEqual(ids({ referralSource: "all" }), [
+        "by-staff",
+        "by-link",
+        "nobody",
+    ])
+    assert.deepEqual(ids({ referralSource: "any" }), ["by-staff", "by-link"])
+    assert.deepEqual(ids({ referralSource: "none" }), ["nobody"])
+    assert.deepEqual(ids({ referralSource: "link:jane-doe" }), ["by-link"])
+    assert.deepEqual(ids({ referralSource: "link:other" }), [])
+    assert.deepEqual(ids({ referralSource: "email:s1" }), ["by-staff"])
+    // Only the staff referral gives the booster, and nobody is reviewed yet
+    assert.deepEqual(ids({ boosters: ["referral"] }), ["by-staff"])
 })

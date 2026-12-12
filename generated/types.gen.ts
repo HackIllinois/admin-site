@@ -51,13 +51,28 @@ export type Applicant = {
     email: string;
     school: string;
     reviewers: Array<{
+        /**
+         * Legacy single score from before the rubric, null for rubric reviews
+         */
+        score: number | null;
+        technical: number | null;
+        passion: number | null;
+        boosters: ReviewBoosters;
+        /**
+         * Technical + passion + booster points (1 per booster, 2 for influencer)
+         */
+        total: number | null;
         reviewerId: UserId;
         /**
          * The reviewer's name, or null if unknown
          */
         name: string | null;
-        score: number | null;
     }>;
+    /**
+     * Average total of the rubric reviews, or null if there are none (legacy scores are not included)
+     */
+    humanTotal: number | null;
+    referral: ApplicantReferral;
     aiScore: number | null;
     finalScore: number | null;
     edited: boolean;
@@ -70,6 +85,43 @@ export type Applicant = {
 
 export type ApplicantEmails = {
     emails: Array<string>;
+};
+
+export type ApplicantReferral = {
+    /**
+     * Has an email referral, or came through a referral link
+     */
+    referred: boolean;
+    /**
+     * The referral booster is automatic: there is an email referral, or the link is active and gives the booster
+     */
+    booster: boolean;
+    emailReferrers: Array<{
+        userId: UserId;
+        /**
+         * The staff member's name, or null if unknown
+         */
+        name: string | null;
+    }>;
+    /**
+     * The referral link the applicant came through, or null
+     */
+    link: {
+        code: ReferralCode;
+        label: string;
+        givesBooster: boolean;
+        active: boolean;
+    } | null;
+};
+
+export type ApplicantRsvp = {
+    userId: UserId;
+    status: 'TBD' | 'ACCEPTED' | 'REJECTED' | 'WAITLISTED';
+    admittedPro: boolean;
+    response: 'PENDING' | 'ACCEPTED' | 'DECLINED';
+    emailSent: boolean;
+    reimbursementValue: number;
+    correctProChallenge: boolean;
 };
 
 export type ApplicantTag = 'IN_REVIEW' | 'ADMITTED' | 'ADMITTED_REIMBURSED' | 'WAITLISTED' | 'REJECTED';
@@ -86,12 +138,52 @@ export type ApplicantTagUpdateResponse = AdmissionDecision & {
     tag: ApplicantTag;
 };
 
-export type ApplicationReview = ApplicationReviewRequest & {
+export type ApplicantsReviewerAssignRequest = {
     reviewerId: UserId;
+    /**
+     * The applicants whose applications to assign (duplicates count once)
+     */
+    userIds: Array<UserId>;
+};
+
+export type ApplicantsReviewerAssignResponse = {
+    /**
+     * Applications the reviewer was newly assigned to
+     */
+    assigned: Array<UserId>;
+    /**
+     * Applications the reviewer was already assigned to or had already scored, left unchanged
+     */
+    alreadyAssigned: Array<UserId>;
+    /**
+     * User IDs with no submitted application
+     */
+    notFound: Array<UserId>;
+};
+
+export type ApplicationReview = {
+    /**
+     * Legacy single score from before the rubric, null for rubric reviews
+     */
+    score: number | null;
+    technical: number | null;
+    passion: number | null;
+    boosters: ReviewBoosters;
+    /**
+     * Technical + passion + booster points (1 per booster, 2 for influencer)
+     */
+    total: number | null;
+    reviewerId: UserId;
+    comment?: string;
 };
 
 export type ApplicationReviewDetails = {
     reviews: Array<ApplicationReview>;
+    /**
+     * Average total of the rubric reviews, or null if there are none (legacy scores are not included)
+     */
+    humanTotal: number | null;
+    referral: ApplicantReferral;
     aiScore: number | null;
     aiReasons: Array<string>;
     aiGradedAt: number | null;
@@ -101,14 +193,53 @@ export type ApplicationReviewDetails = {
 };
 
 export type ApplicationReviewRequest = {
-    score: number;
+    /**
+     * Technical expertise, 1-5
+     */
+    technical: number;
+    /**
+     * Passion and genuineness, 1-5
+     */
+    passion: number;
+    boosters?: {
+        /**
+         * Cool or complex projects
+         */
+        projects?: boolean;
+        /**
+         * Worked at a big-name company
+         */
+        bigCompany?: boolean;
+        /**
+         * Tech influencer or active on social media (worth 2 points)
+         */
+        influencer?: boolean;
+        /**
+         * Won a previous hackathon (counts toward the hackathon booster)
+         */
+        hackathonWinner?: boolean;
+        /**
+         * Referred by someone we know
+         */
+        referral?: boolean;
+    };
     comment?: string;
 };
 
 export type ApplicationReviewSummary = {
     userId: UserId;
+    /**
+     * Scored reviews, legacy and rubric
+     */
     reviewCount: number;
+    /**
+     * Average of the legacy single scores, or null if there are none
+     */
     averageScore: number | null;
+    /**
+     * Average total of the rubric reviews, or null if there are none (legacy scores are not included)
+     */
+    humanTotal: number | null;
 };
 
 export type ApplicationReviewerRequest = {
@@ -274,17 +405,78 @@ export type Ctf = {
 export type ChallengeGradeReport = {
     instance: string;
     score: number;
-    totalContracts: number;
+    totalOrders: number;
     completed: number;
     onTime: number;
     lateMinutes: number;
     travelMinutes: number;
     errors: Array<{
-        mercenary: string;
+        driver: string;
+        index: number;
+        message: string;
+    }>;
+    coinsEarned: number;
+    coinsSpent: number;
+    powerupErrors: Array<{
         index: number;
         message: string;
     }>;
 } | null;
+
+/**
+ * Anonymous: no names or user ids, only ranks and scores
+ */
+export type ChallengeLeaderboard = {
+    entries: Array<{
+        rank: number;
+        overallScore: number;
+        /**
+         * normalizedScore per live tier
+         */
+        tierScores: Array<number | null>;
+        /**
+         * True for the requester's own entry
+         */
+        you: boolean;
+    }>;
+    /**
+     * Your rank, or null if you have no score yet
+     */
+    yourRank: number | null;
+    total: number;
+};
+
+/**
+ * The number of entries to return. Must be [1, 25], inclusive.
+ */
+export type ChallengeLeaderboardQueryLimit = number;
+
+/**
+ * Saloon Mercenary tier: 1, 2 or 3
+ */
+export type ChallengeTier = number;
+
+export type ChallengeTierStatus = {
+    tier: number;
+    unlocked: boolean;
+    passed: boolean;
+    /**
+     * Minimum whole points for this assigned floor plan, or null pending calibration
+     */
+    passPoints: number | null;
+    instanceId: string;
+    attempts: number;
+    bestScore: number;
+    /**
+     * bestScore divided by this world's reference score, or null if it isn't calibrated yet
+     */
+    normalizedScore: number | null;
+    lastReport: ChallengeGradeReport;
+    /**
+     * Epoch ms when the next upload for this tier is allowed, or null if it's allowed now
+     */
+    nextSubmitAt: number | null;
+};
 
 export type CreateAttendeeTeamRequest = {
     name: string;
@@ -333,6 +525,21 @@ export type DevListUsersResponse = {
     users: Array<UserInfo>;
 };
 
+export type DevLoginRequest = {
+    /**
+     * An existing seeded user ID. Omit to create and log in as one fresh user.
+     */
+    userId?: string;
+};
+
+export type DevLoginResponse = {
+    user: UserInfo;
+    /**
+     * JWT for the logged-in seeded user
+     */
+    jwt: string;
+};
+
 /**
  * How many fresh users to seed. Empty body seeds one user with the default prefix.
  */
@@ -346,6 +553,144 @@ export type DevSeedFreshUserRequest = {
  */
 export type DevSeedFreshUserResponse = {
     users: Array<SeededUser>;
+};
+
+export type DirectoryAccess = {
+    /**
+     * Whether you can use the directory, so the site knows to show it
+     */
+    allowed: boolean;
+};
+
+/**
+ * One of the preset avatars
+ */
+export type DirectoryAvatar = string | null;
+
+export type DirectoryContact = {
+    email: string | '';
+    slack: string;
+    linkedin: string;
+    discord: string;
+    x: string;
+};
+
+export type DirectoryHacker = DirectoryProfile & {
+    id: UserId;
+    /**
+     * School from their registration, if they registered
+     */
+    school: string | null;
+    /**
+     * Study level from their registration, like `Undergraduate University (3+ year)`
+     */
+    education: string | null;
+    /**
+     * Names of their confirmed teammates, other than you
+     */
+    otherTeammates: Array<string>;
+    relation: 'none' | 'pending' | 'incoming' | 'teammate' | 'self';
+};
+
+export type DirectoryIncompleteProfileError = {
+    error: 'IncompleteProfile';
+    message: 'Fill in the missing fields before publishing';
+    missing: Array<string>;
+};
+
+export type DirectoryList = {
+    open: boolean;
+    hackers: Array<DirectoryHacker>;
+};
+
+export type DirectoryMe = {
+    id: UserId;
+    status: 'none' | 'draft' | 'published';
+    profile: DirectoryProfile;
+    /**
+     * School from your registration, if you registered
+     */
+    school: string | null;
+    /**
+     * Study level from your registration
+     */
+    education: string | null;
+    /**
+     * Whether you registered. If so, your name, email and school come from registration and can't be edited.
+     */
+    registered: boolean;
+    /**
+     * Hackers you added as teammates
+     */
+    added: Array<UserId>;
+    /**
+     * Hackers who added you as a teammate
+     */
+    addedMe: Array<UserId>;
+};
+
+export type DirectoryMeUpdateRequest = {
+    profile?: DirectoryProfileUpdate;
+    status?: 'draft' | 'published';
+};
+
+export type DirectoryOpen = {
+    open: boolean;
+};
+
+export type DirectoryOpenRequest = {
+    open: boolean;
+};
+
+export type DirectoryProfile = {
+    name: string;
+    pronouns: Array<string>;
+    /**
+     * A preset avatar path, or a signed headshot url that is valid for 3600 seconds
+     */
+    headshot: string | null;
+    caption: string;
+    prompt: string;
+    promptAnswer: string;
+    skills: Array<string>;
+    interests: Array<string>;
+    why: string;
+    roles: Array<'hacker' | 'sponsor' | 'mentor' | 'judge' | 'staff'>;
+    /**
+     * Has their own idea, or will build anything
+     */
+    idea: 'own' | 'any';
+    lookingForTeam: boolean;
+    /**
+     * How many teammates they want, if they said. Null unless lookingForTeam
+     */
+    seeking: number | null;
+    pace: 'any' | 'mild' | 'medium' | 'maxxed';
+    lookingFor: string;
+    contact: DirectoryContact;
+};
+
+export type DirectoryProfileUpdate = {
+    name?: string;
+    pronouns?: Array<string>;
+    avatar?: DirectoryAvatar;
+    caption?: string;
+    prompt?: string;
+    promptAnswer?: string;
+    skills?: Array<string>;
+    interests?: Array<string>;
+    why?: string;
+    roles?: Array<'hacker' | 'sponsor' | 'mentor' | 'judge' | 'staff'>;
+    idea?: 'own' | 'any';
+    lookingForTeam?: boolean;
+    seeking?: number | null;
+    pace?: 'any' | 'mild' | 'medium' | 'maxxed';
+    lookingFor?: string;
+    contact?: DirectoryContact;
+};
+
+export type DirectoryTeammateRequest = {
+    id: UserId;
 };
 
 export type Duel = {
@@ -452,6 +797,16 @@ export type FlagCreateRequest = {
     points: number;
 };
 
+/**
+ * POST the image as multipart form data to url, with every field and then the file. Valid for 60 seconds, 5242880 bytes max.
+ */
+export type HeadshotUploadUrl = {
+    url: string;
+    fields: {
+        [key: string]: string;
+    };
+};
+
 export type JobPosting = JobPostingCreateRequest & {
     _id: JobPostingMongoId;
 };
@@ -462,6 +817,10 @@ export type JobPostingCreateRequest = {
     jobTitle: string;
     jobDescription: string;
     applicationUrl: string;
+    /**
+     * Last day visible on the public board in America/Chicago. Send null to clear the expiration date.
+     */
+    expiresOn?: string | null;
 };
 
 export type JobPostingMongoId = string;
@@ -671,6 +1030,119 @@ export type RsvpStatistic = {
  */
 export type RedirectUrl = string;
 
+export type ReferralClaimRequest = {
+    code: string;
+};
+
+export type ReferralClaimResponse = {
+    /**
+     * False if the code is unknown or inactive, registration is closed, or the user already has a claim
+     */
+    claimed: boolean;
+};
+
+/**
+ * The code in a referral link: hackillinois.org/?ref=<code>
+ */
+export type ReferralCode = string;
+
+export type ReferralEmail = {
+    id: ReferralMongoId;
+    email: string;
+    referrerId: UserId;
+    /**
+     * The staff member's name, or null if unknown
+     */
+    referrerName: string | null;
+    /**
+     * Epoch milliseconds
+     */
+    createdAt: number;
+    /**
+     * How far the person with this email is in registration
+     */
+    status: 'NOT_STARTED' | 'DRAFT' | 'SUBMITTED';
+    /**
+     * The user ID of the applicant with this email, or null until they start an application
+     */
+    userId: string | null;
+};
+
+export type ReferralEmailCreateRequest = {
+    /**
+     * The email of the Google account the person applies with
+     */
+    email: string;
+};
+
+export type ReferralLink = {
+    code: ReferralCode;
+    label: string;
+    givesBooster: boolean;
+    active: boolean;
+    /**
+     * Empty if there are none
+     */
+    notes: string;
+    createdBy: UserId;
+    /**
+     * The admin's name, or null if unknown
+     */
+    createdByName: string | null;
+    /**
+     * Epoch milliseconds
+     */
+    createdAt: number;
+    counts: ReferralLinkCounts;
+};
+
+export type ReferralLinkCounts = {
+    /**
+     * People who signed in after they opened the link
+     */
+    claims: number;
+    /**
+     * Claims with a draft application and no submission
+     */
+    drafts: number;
+    /**
+     * Claims with a submitted application
+     */
+    submitted: number;
+    /**
+     * Claims with an accepted admission decision
+     */
+    admitted: number;
+    /**
+     * Admitted claims who accepted their RSVP
+     */
+    rsvpAccepted: number;
+};
+
+export type ReferralLinkCreateRequest = {
+    code: ReferralCode;
+    label: string;
+    /**
+     * Applicants who come through the link get the referral booster. Cannot be changed later.
+     */
+    givesBooster: boolean;
+    notes?: string;
+};
+
+export type ReferralLinkUpdateRequest = {
+    label?: string;
+    /**
+     * An inactive link takes no new claims and gives no booster. Its claims are kept.
+     */
+    active?: boolean;
+    /**
+     * Send an empty string to clear
+     */
+    notes?: string;
+};
+
+export type ReferralMongoId = string;
+
 export type RegisterDeviceToken = {
     deviceToken: string;
 };
@@ -696,22 +1168,25 @@ export type RegistrationApplicationDraftRequest = {
     major?: string;
     underrepresented?: string;
     hackathonsParticipated?: string;
+    interestSoftware?: string;
+    interestHardware?: string;
     application1?: string;
     application2?: string;
     application3?: string;
     applicationOptional?: string;
+    firstHackathonReason?: string;
+    portfolioLink?: string;
+    eventSuggestions?: string;
     pro?: boolean;
     attribution?: Array<string>;
     eventInterest?: Array<string>;
+    vcInvolvement?: Array<string>;
+    hardwareInterest?: string;
     requestTravelReimbursement?: boolean;
     mlhNewsletter?: boolean;
 };
 
-export type RegistrationApplicationSubmitted = RegistrationApplicationSubmittedRequest & {
-    userId: UserId;
-};
-
-export type RegistrationApplicationSubmittedRequest = {
+export type RegistrationApplicationSubmitted = {
     firstName: string;
     lastName: string;
     preferredName?: string;
@@ -728,13 +1203,59 @@ export type RegistrationApplicationSubmittedRequest = {
     major: string;
     underrepresented: string;
     hackathonsParticipated: string;
+    interestSoftware: string;
+    interestHardware: string;
     application1: string;
     application2: string;
     application3: string;
     applicationOptional?: string;
+    firstHackathonReason?: string;
+    portfolioLink?: string;
+    eventSuggestions?: string;
     pro?: boolean;
     attribution: Array<string>;
     eventInterest: Array<string>;
+    vcInvolvement: Array<string>;
+    hardwareInterest: string;
+    requestTravelReimbursement: boolean;
+    mlhNewsletter: boolean;
+    userId: UserId;
+};
+
+export type RegistrationApplicationSubmittedRequest = {
+    firstName: string;
+    lastName: string;
+    preferredName?: string;
+    age: string;
+    /**
+     * Accepted from older clients. The authenticated account supplies the saved address.
+     */
+    email?: string;
+    phoneNumber: string;
+    gender: string;
+    race: Array<string>;
+    country: string;
+    state?: string;
+    school: string;
+    education: string;
+    graduate: string;
+    major: string;
+    underrepresented: string;
+    hackathonsParticipated: string;
+    interestSoftware: string;
+    interestHardware: string;
+    application1: string;
+    application2: string;
+    application3: string;
+    applicationOptional?: string;
+    firstHackathonReason?: string;
+    portfolioLink?: string;
+    eventSuggestions?: string;
+    pro?: boolean;
+    attribution: Array<string>;
+    eventInterest: Array<string>;
+    vcInvolvement: Array<string>;
+    hardwareInterest: string;
     requestTravelReimbursement: boolean;
     mlhNewsletter: boolean;
 };
@@ -742,21 +1263,32 @@ export type RegistrationApplicationSubmittedRequest = {
 export type RegistrationChallengeStatus = {
     instanceId: string;
     attempts: number;
+    /**
+     * Qualified for Pro by passing all three tiers, or previously qualified
+     */
     complete: boolean;
     bestScore: number;
     /**
-     * bestScore divided by the reference score, or null if this instance isn't calibrated yet
+     * Tier 1 bestScore divided by the reference score, or null if this instance isn't calibrated yet
      */
     normalizedScore: number | null;
     /**
-     * normalizedScore needed to pass
+     * Fraction of each assigned floor plan’s reference score required to pass its tier
      */
     passRatio: number;
     lastReport: ChallengeGradeReport;
+    /**
+     * Average normalizedScore over the live tiers (equal to Tier 1's while only Tier 1 is live)
+     */
+    overallScore: number | null;
+    /**
+     * One entry per live tier, in order
+     */
+    tiers: Array<ChallengeTierStatus>;
 };
 
 /**
- * The Saloon Rush floor plan (world.json) assigned to this user
+ * The Saloon Mercenary world.json assigned to this user
  */
 export type RegistrationChallengeWorld = unknown;
 
@@ -797,6 +1329,41 @@ export type ResumeListDownloadUrl = {
 export type ResumeUploadUrl = ResumeDownloadUrl & {
     fields?: unknown;
 };
+
+export type ReviewBoosters = {
+    /**
+     * Cool or complex projects
+     */
+    projects: boolean;
+    /**
+     * Worked at a big-name company
+     */
+    bigCompany: boolean;
+    /**
+     * Tech influencer or active on social media (worth 2 points)
+     */
+    influencer: boolean;
+    /**
+     * Won a previous hackathon (counts toward the hackathon booster)
+     */
+    hackathonWinner: boolean;
+    /**
+     * Referred by someone we know
+     */
+    referral: boolean;
+    /**
+     * Automatic: the applicant has an email referral, or came through a referral link that gives the booster. The referral booster is autoReferral or referral (1 point either way)
+     */
+    autoReferral: boolean;
+    /**
+     * Automatic: the applicant has been to 4 or more hackathons
+     */
+    fourPlusHackathons: boolean;
+    /**
+     * The hackathon booster: fourPlusHackathons or hackathonWinner (1 point either way)
+     */
+    hackathons: boolean;
+} | null;
 
 export type Role = 'ADMIN' | 'STAFF' | 'MENTOR' | 'APPLICANT' | 'ATTENDEE' | 'USER' | 'SPONSOR' | 'BLOBSTORE' | 'PRO';
 
@@ -1037,7 +1604,7 @@ export type PutAdmissionAcceptResponses = {
     /**
      * The updated decision
      */
-    200: AdmissionDecision;
+    200: ApplicantRsvp;
 };
 
 export type PutAdmissionAcceptResponse = PutAdmissionAcceptResponses[keyof PutAdmissionAcceptResponses];
@@ -1109,6 +1676,34 @@ export type GetAdmissionApplicantsEmailsResponses = {
 };
 
 export type GetAdmissionApplicantsEmailsResponse = GetAdmissionApplicantsEmailsResponses[keyof GetAdmissionApplicantsEmailsResponses];
+
+export type PutAdmissionApplicantsReviewersData = {
+    body?: ApplicantsReviewerAssignRequest;
+    path?: never;
+    query?: never;
+    url: '/admission/applicants/reviewers/';
+};
+
+export type PutAdmissionApplicantsReviewersErrors = {
+    /**
+     * The reviewer is not a staff member
+     */
+    400: {
+        error: 'ReviewerNotStaff';
+        message: 'The reviewer must be a staff member or admin';
+    };
+};
+
+export type PutAdmissionApplicantsReviewersError = PutAdmissionApplicantsReviewersErrors[keyof PutAdmissionApplicantsReviewersErrors];
+
+export type PutAdmissionApplicantsReviewersResponses = {
+    /**
+     * What was assigned
+     */
+    200: ApplicantsReviewerAssignResponse;
+};
+
+export type PutAdmissionApplicantsReviewersResponse = PutAdmissionApplicantsReviewersResponses[keyof PutAdmissionApplicantsReviewersResponses];
 
 export type PutAdmissionApplicantsByIdTagData = {
     body?: ApplicantTagUpdateRequest;
@@ -1273,6 +1868,13 @@ export type PutAdmissionReviewByIdReviewersData = {
 
 export type PutAdmissionReviewByIdReviewersErrors = {
     /**
+     * The reviewer is not a staff member
+     */
+    400: {
+        error: 'ReviewerNotStaff';
+        message: 'The reviewer must be a staff member or admin';
+    };
+    /**
      * Couldn't find the application
      */
     404: {
@@ -1357,7 +1959,7 @@ export type GetAdmissionRsvpResponses = {
     /**
      * The admission rsvp information
      */
-    200: AdmissionDecision;
+    200: ApplicantRsvp;
 };
 
 export type GetAdmissionRsvpResponse = GetAdmissionRsvpResponses[keyof GetAdmissionRsvpResponses];
@@ -1422,7 +2024,7 @@ export type PutAdmissionRsvpByDecisionResponses = {
     /**
      * The updated decision
      */
-    200: AdmissionDecision;
+    200: ApplicantRsvp;
 };
 
 export type PutAdmissionRsvpByDecisionResponse = PutAdmissionRsvpByDecisionResponses[keyof PutAdmissionRsvpByDecisionResponses];
@@ -2400,6 +3002,41 @@ export type DeleteCtfByIdResponses = {
 
 export type DeleteCtfByIdResponse = DeleteCtfByIdResponses[keyof DeleteCtfByIdResponses];
 
+export type PostDevLoginData = {
+    body?: DevLoginRequest;
+    path?: never;
+    query?: never;
+    url: '/dev/login/';
+};
+
+export type PostDevLoginErrors = {
+    /**
+     * Dev endpoints are disabled in production
+     */
+    403: {
+        error: 'DevDisabled';
+        message: 'Dev endpoints are disabled in production';
+    };
+    /**
+     * The requested seeded user does not exist
+     */
+    404: {
+        error: 'NotFound';
+        message: 'Failed to find user';
+    };
+};
+
+export type PostDevLoginError = PostDevLoginErrors[keyof PostDevLoginErrors];
+
+export type PostDevLoginResponses = {
+    /**
+     * Logged-in seeded user and JWT
+     */
+    200: DevLoginResponse;
+};
+
+export type PostDevLoginResponse = PostDevLoginResponses[keyof PostDevLoginResponses];
+
 export type PostDevSeedFreshUserData = {
     body?: DevSeedFreshUserRequest;
     path?: never;
@@ -2455,6 +3092,330 @@ export type GetDevUsersResponses = {
 };
 
 export type GetDevUsersResponse = GetDevUsersResponses[keyof GetDevUsersResponses];
+
+export type GetDirectoryData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/directory/';
+};
+
+export type GetDirectoryErrors = {
+    /**
+     * Only admitted hackers and staff can use the directory
+     */
+    403: {
+        error: 'NotAdmitted';
+        message: "You don't have access to the directory";
+    };
+};
+
+export type GetDirectoryError = GetDirectoryErrors[keyof GetDirectoryErrors];
+
+export type GetDirectoryResponses = {
+    /**
+     * Whether the directory is open, and its hackers
+     */
+    200: DirectoryList;
+};
+
+export type GetDirectoryResponse = GetDirectoryResponses[keyof GetDirectoryResponses];
+
+export type GetDirectoryAccessData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/directory/access/';
+};
+
+export type GetDirectoryAccessResponses = {
+    /**
+     * Whether you can use the directory
+     */
+    200: DirectoryAccess;
+};
+
+export type GetDirectoryAccessResponse = GetDirectoryAccessResponses[keyof GetDirectoryAccessResponses];
+
+export type DeleteDirectoryMeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/directory/me/';
+};
+
+export type DeleteDirectoryMeResponses = {
+    /**
+     * Successfully deleted
+     */
+    200: {
+        success: true;
+    };
+};
+
+export type DeleteDirectoryMeResponse = DeleteDirectoryMeResponses[keyof DeleteDirectoryMeResponses];
+
+export type GetDirectoryMeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/directory/me/';
+};
+
+export type GetDirectoryMeErrors = {
+    /**
+     * Only admitted hackers and staff can use the directory
+     */
+    403: {
+        error: 'NotAdmitted';
+        message: "You don't have access to the directory";
+    };
+};
+
+export type GetDirectoryMeError = GetDirectoryMeErrors[keyof GetDirectoryMeErrors];
+
+export type GetDirectoryMeResponses = {
+    /**
+     * Your directory profile and teammate requests
+     */
+    200: DirectoryMe;
+};
+
+export type GetDirectoryMeResponse = GetDirectoryMeResponses[keyof GetDirectoryMeResponses];
+
+export type PatchDirectoryMeData = {
+    body?: DirectoryMeUpdateRequest;
+    path?: never;
+    query?: never;
+    url: '/directory/me/';
+};
+
+export type PatchDirectoryMeErrors = {
+    /**
+     * A published profile can't go back to a draft, nothing was changed
+     */
+    400: {
+        error: 'CannotUnpublish';
+        message: 'A published profile stays in the directory. You can still edit it.';
+    };
+    /**
+     * Only admitted hackers and staff can use the directory
+     */
+    403: {
+        error: 'NotAdmitted';
+        message: "You don't have access to the directory";
+    };
+    /**
+     * The profile would be published with missing fields, nothing was changed
+     */
+    422: DirectoryIncompleteProfileError;
+};
+
+export type PatchDirectoryMeError = PatchDirectoryMeErrors[keyof PatchDirectoryMeErrors];
+
+export type PatchDirectoryMeResponses = {
+    /**
+     * Your directory profile and teammate requests
+     */
+    200: DirectoryMe;
+};
+
+export type PatchDirectoryMeResponse = PatchDirectoryMeResponses[keyof PatchDirectoryMeResponses];
+
+export type DeleteDirectoryMeHeadshotData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/directory/me/headshot/';
+};
+
+export type DeleteDirectoryMeHeadshotErrors = {
+    /**
+     * Only admitted hackers and staff can use the directory
+     */
+    403: {
+        error: 'NotAdmitted';
+        message: "You don't have access to the directory";
+    };
+};
+
+export type DeleteDirectoryMeHeadshotError = DeleteDirectoryMeHeadshotErrors[keyof DeleteDirectoryMeHeadshotErrors];
+
+export type DeleteDirectoryMeHeadshotResponses = {
+    /**
+     * Your directory profile and teammate requests
+     */
+    200: DirectoryMe;
+};
+
+export type DeleteDirectoryMeHeadshotResponse = DeleteDirectoryMeHeadshotResponses[keyof DeleteDirectoryMeHeadshotResponses];
+
+export type PutDirectoryMeHeadshotData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/directory/me/headshot/';
+};
+
+export type PutDirectoryMeHeadshotErrors = {
+    /**
+     * Only admitted hackers and staff can use the directory
+     */
+    403: {
+        error: 'NotAdmitted';
+        message: "You don't have access to the directory";
+    };
+    /**
+     * No headshot has been uploaded
+     */
+    404: {
+        error: 'HeadshotNotUploaded';
+        message: 'No uploaded headshot found, upload it with the url from GET /directory/me/headshot/upload/ first';
+    };
+};
+
+export type PutDirectoryMeHeadshotError = PutDirectoryMeHeadshotErrors[keyof PutDirectoryMeHeadshotErrors];
+
+export type PutDirectoryMeHeadshotResponses = {
+    /**
+     * Your directory profile and teammate requests
+     */
+    200: DirectoryMe;
+};
+
+export type PutDirectoryMeHeadshotResponse = PutDirectoryMeHeadshotResponses[keyof PutDirectoryMeHeadshotResponses];
+
+export type GetDirectoryMeHeadshotUploadData = {
+    body?: never;
+    path?: never;
+    query: {
+        contentType: 'image/png' | 'image/jpeg' | 'image/webp';
+    };
+    url: '/directory/me/headshot/upload/';
+};
+
+export type GetDirectoryMeHeadshotUploadErrors = {
+    /**
+     * Only admitted hackers and staff can use the directory
+     */
+    403: {
+        error: 'NotAdmitted';
+        message: "You don't have access to the directory";
+    };
+};
+
+export type GetDirectoryMeHeadshotUploadError = GetDirectoryMeHeadshotUploadErrors[keyof GetDirectoryMeHeadshotUploadErrors];
+
+export type GetDirectoryMeHeadshotUploadResponses = {
+    /**
+     * The upload url and form fields
+     */
+    200: HeadshotUploadUrl;
+};
+
+export type GetDirectoryMeHeadshotUploadResponse = GetDirectoryMeHeadshotUploadResponses[keyof GetDirectoryMeHeadshotUploadResponses];
+
+export type PostDirectoryMeTeammatesData = {
+    body?: DirectoryTeammateRequest;
+    path?: never;
+    query?: never;
+    url: '/directory/me/teammates/';
+};
+
+export type PostDirectoryMeTeammatesErrors = {
+    /**
+     * You can't add yourself
+     */
+    400: {
+        error: 'CannotAddSelf';
+        message: "You can't add yourself as a teammate";
+    };
+    /**
+     * One of:
+     * - NotAdmitted: Only admitted hackers and staff can use the directory
+     * - DirectoryClosed: The directory isn't open
+     *
+     * **See examples dropdown below**
+     */
+    403: {
+        error: 'NotAdmitted';
+        message: "You don't have access to the directory";
+    } | {
+        error: 'DirectoryClosed';
+        message: "The directory isn't open yet";
+    };
+    /**
+     * No published hacker with that id
+     */
+    404: {
+        error: 'HackerNotFound';
+        message: 'No published hacker with that id';
+    };
+    /**
+     * You've already added the most teammates you can
+     */
+    409: {
+        error: 'TeamFull';
+        message: "You've already added the most teammates you can";
+    };
+};
+
+export type PostDirectoryMeTeammatesError = PostDirectoryMeTeammatesErrors[keyof PostDirectoryMeTeammatesErrors];
+
+export type PostDirectoryMeTeammatesResponses = {
+    /**
+     * Your directory profile and teammate requests
+     */
+    200: DirectoryMe;
+};
+
+export type PostDirectoryMeTeammatesResponse = PostDirectoryMeTeammatesResponses[keyof PostDirectoryMeTeammatesResponses];
+
+export type DeleteDirectoryMeTeammatesByIdData = {
+    body?: never;
+    path: {
+        id: UserId;
+    };
+    query?: never;
+    url: '/directory/me/teammates/{id}';
+};
+
+export type DeleteDirectoryMeTeammatesByIdErrors = {
+    /**
+     * Only admitted hackers and staff can use the directory
+     */
+    403: {
+        error: 'NotAdmitted';
+        message: "You don't have access to the directory";
+    };
+};
+
+export type DeleteDirectoryMeTeammatesByIdError = DeleteDirectoryMeTeammatesByIdErrors[keyof DeleteDirectoryMeTeammatesByIdErrors];
+
+export type DeleteDirectoryMeTeammatesByIdResponses = {
+    /**
+     * Your directory profile and teammate requests
+     */
+    200: DirectoryMe;
+};
+
+export type DeleteDirectoryMeTeammatesByIdResponse = DeleteDirectoryMeTeammatesByIdResponses[keyof DeleteDirectoryMeTeammatesByIdResponses];
+
+export type PutDirectoryOpenData = {
+    body?: DirectoryOpenRequest;
+    path?: never;
+    query?: never;
+    url: '/directory/open/';
+};
+
+export type PutDirectoryOpenResponses = {
+    /**
+     * Whether the directory is now open
+     */
+    200: DirectoryOpen;
+};
+
+export type PutDirectoryOpenResponse = PutDirectoryOpenResponses[keyof PutDirectoryOpenResponses];
 
 export type PostDuelData = {
     body?: DuelCreateRequest;
@@ -2986,6 +3947,22 @@ export type PostJobResponses = {
 };
 
 export type PostJobResponse = PostJobResponses[keyof PostJobResponses];
+
+export type GetJobAdminData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/job/admin/';
+};
+
+export type GetJobAdminResponses = {
+    /**
+     * The job postings
+     */
+    200: Array<JobPosting>;
+};
+
+export type GetJobAdminResponse = GetJobAdminResponses[keyof GetJobAdminResponses];
 
 export type DeleteJobByIdData = {
     body?: never;
@@ -3949,6 +4926,234 @@ export type PostPuzzleSubmitByQidResponses = {
 
 export type PostPuzzleSubmitByQidResponse = PostPuzzleSubmitByQidResponses[keyof PostPuzzleSubmitByQidResponses];
 
+export type PostReferralClaimData = {
+    body?: ReferralClaimRequest;
+    path?: never;
+    query?: never;
+    url: '/referral/claim/';
+};
+
+export type PostReferralClaimResponses = {
+    /**
+     * If a claim was recorded
+     */
+    200: ReferralClaimResponse;
+};
+
+export type PostReferralClaimResponse = PostReferralClaimResponses[keyof PostReferralClaimResponses];
+
+export type GetReferralEmailData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/referral/email/';
+};
+
+export type GetReferralEmailResponses = {
+    /**
+     * The email referrals, newest first
+     */
+    200: Array<ReferralEmail>;
+};
+
+export type GetReferralEmailResponse = GetReferralEmailResponses[keyof GetReferralEmailResponses];
+
+export type PostReferralEmailData = {
+    body?: ReferralEmailCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/referral/email/';
+};
+
+export type PostReferralEmailErrors = {
+    /**
+     * You have already referred this email
+     */
+    409: {
+        error: 'ReferralEmailExists';
+        message: 'You have already referred this email';
+    };
+};
+
+export type PostReferralEmailError = PostReferralEmailErrors[keyof PostReferralEmailErrors];
+
+export type PostReferralEmailResponses = {
+    /**
+     * The new email referral
+     */
+    201: ReferralEmail;
+};
+
+export type PostReferralEmailResponse = PostReferralEmailResponses[keyof PostReferralEmailResponses];
+
+export type GetReferralEmailAllData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/referral/email/all/';
+};
+
+export type GetReferralEmailAllResponses = {
+    /**
+     * The email referrals, newest first
+     */
+    200: Array<ReferralEmail>;
+};
+
+export type GetReferralEmailAllResponse = GetReferralEmailAllResponses[keyof GetReferralEmailAllResponses];
+
+export type DeleteReferralEmailByIdData = {
+    body?: never;
+    path: {
+        id: ReferralMongoId;
+    };
+    query?: never;
+    url: '/referral/email/{id}/';
+};
+
+export type DeleteReferralEmailByIdErrors = {
+    /**
+     * The referral belongs to another staff member
+     */
+    403: {
+        error: 'ReferralEmailNotYours';
+        message: "Only an admin can remove another staff member's referral";
+    };
+    /**
+     * Failed to find the email referral
+     */
+    404: {
+        error: 'NotFound';
+        message: 'Failed to find the email referral';
+    };
+};
+
+export type DeleteReferralEmailByIdError = DeleteReferralEmailByIdErrors[keyof DeleteReferralEmailByIdErrors];
+
+export type DeleteReferralEmailByIdResponses = {
+    /**
+     * Successfully removed
+     */
+    200: {
+        success: true;
+    };
+};
+
+export type DeleteReferralEmailByIdResponse = DeleteReferralEmailByIdResponses[keyof DeleteReferralEmailByIdResponses];
+
+export type GetReferralLinkData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/referral/link/';
+};
+
+export type GetReferralLinkResponses = {
+    /**
+     * The referral links, newest first
+     */
+    200: Array<ReferralLink>;
+};
+
+export type GetReferralLinkResponse = GetReferralLinkResponses[keyof GetReferralLinkResponses];
+
+export type PostReferralLinkData = {
+    body?: ReferralLinkCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/referral/link/';
+};
+
+export type PostReferralLinkErrors = {
+    /**
+     * A referral link with this code already exists
+     */
+    409: {
+        error: 'ReferralCodeInUse';
+        message: 'A referral link with this code already exists';
+    };
+};
+
+export type PostReferralLinkError = PostReferralLinkErrors[keyof PostReferralLinkErrors];
+
+export type PostReferralLinkResponses = {
+    /**
+     * The new referral link
+     */
+    201: ReferralLink;
+};
+
+export type PostReferralLinkResponse = PostReferralLinkResponses[keyof PostReferralLinkResponses];
+
+export type DeleteReferralLinkByCodeData = {
+    body?: never;
+    path: {
+        code: string;
+    };
+    query?: never;
+    url: '/referral/link/{code}/';
+};
+
+export type DeleteReferralLinkByCodeErrors = {
+    /**
+     * The link has claims
+     */
+    400: {
+        error: 'ReferralLinkHasClaims';
+        message: 'This link has claims, so it cannot be deleted. Turn it off instead';
+    };
+    /**
+     * Failed to find the referral link
+     */
+    404: {
+        error: 'NotFound';
+        message: 'Failed to find the referral link';
+    };
+};
+
+export type DeleteReferralLinkByCodeError = DeleteReferralLinkByCodeErrors[keyof DeleteReferralLinkByCodeErrors];
+
+export type DeleteReferralLinkByCodeResponses = {
+    /**
+     * Successfully deleted
+     */
+    200: {
+        success: true;
+    };
+};
+
+export type DeleteReferralLinkByCodeResponse = DeleteReferralLinkByCodeResponses[keyof DeleteReferralLinkByCodeResponses];
+
+export type PutReferralLinkByCodeData = {
+    body?: ReferralLinkUpdateRequest;
+    path: {
+        code: string;
+    };
+    query?: never;
+    url: '/referral/link/{code}/';
+};
+
+export type PutReferralLinkByCodeErrors = {
+    /**
+     * Failed to find the referral link
+     */
+    404: {
+        error: 'NotFound';
+        message: 'Failed to find the referral link';
+    };
+};
+
+export type PutReferralLinkByCodeError = PutReferralLinkByCodeErrors[keyof PutReferralLinkByCodeErrors];
+
+export type PutReferralLinkByCodeResponses = {
+    /**
+     * The updated referral link
+     */
+    200: ReferralLink;
+};
+
+export type PutReferralLinkByCodeResponse = PutReferralLinkByCodeResponses[keyof PutReferralLinkByCodeResponses];
+
 export type GetRegistrationData = {
     body?: never;
     path?: never;
@@ -4058,11 +5263,33 @@ export type PostRegistrationChallengeErrors = {
         message: 'No challenge found. Please request a challenge first.';
     };
     /**
-     * Registration is closed
+     * One of:
+     * - RegistrationClosed: Registration is closed
+     * - TierLocked: An earlier tier is incomplete
+     *
+     * **See examples dropdown below**
      */
     403: {
         error: 'RegistrationClosed';
         message: 'Registration is closed, check back next year!';
+    } | {
+        error: 'TierLocked';
+        message: 'Pass the earlier tiers to unlock this floor plan.';
+    };
+    /**
+     * That tier isn't live yet
+     */
+    404: {
+        error: 'TierNotAvailable';
+        message: "That tier isn't open yet";
+    };
+    /**
+     * Uploaded this tier less than 60 seconds ago
+     */
+    429: {
+        error: 'SubmissionTooSoon';
+        message: "You're uploading too fast. Wait a bit before trying this tier again.";
+        retryAfterSeconds: number;
     };
 };
 
@@ -4077,14 +5304,16 @@ export type PostRegistrationChallengeResponses = {
 
 export type PostRegistrationChallengeResponse = PostRegistrationChallengeResponses[keyof PostRegistrationChallengeResponses];
 
-export type GetRegistrationChallengeWorldData = {
+export type GetRegistrationChallengeLeaderboardData = {
     body?: never;
     path?: never;
-    query?: never;
-    url: '/registration/challenge/world/';
+    query?: {
+        limit?: ChallengeLeaderboardQueryLimit;
+    };
+    url: '/registration/challenge/leaderboard/';
 };
 
-export type GetRegistrationChallengeWorldErrors = {
+export type GetRegistrationChallengeLeaderboardErrors = {
     /**
      * You are not registered for this track
      */
@@ -4101,16 +5330,187 @@ export type GetRegistrationChallengeWorldErrors = {
     };
 };
 
+export type GetRegistrationChallengeLeaderboardError = GetRegistrationChallengeLeaderboardErrors[keyof GetRegistrationChallengeLeaderboardErrors];
+
+export type GetRegistrationChallengeLeaderboardResponses = {
+    /**
+     * The leaderboard
+     */
+    200: ChallengeLeaderboard;
+};
+
+export type GetRegistrationChallengeLeaderboardResponse = GetRegistrationChallengeLeaderboardResponses[keyof GetRegistrationChallengeLeaderboardResponses];
+
+export type GetRegistrationChallengeWorldData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/registration/challenge/world/';
+};
+
+export type GetRegistrationChallengeWorldErrors = {
+    /**
+     * One of:
+     * - MissingPro: You are not registered for this track
+     * - TierLocked: An earlier tier is incomplete
+     *
+     * **See examples dropdown below**
+     */
+    403: {
+        error: 'MissingPro';
+        message: 'You are not registered for this track';
+    } | {
+        error: 'TierLocked';
+        message: 'Pass the earlier tiers to unlock this floor plan.';
+    };
+    /**
+     * One of:
+     * - NotFound: Couldn't find your registration
+     * - TierNotAvailable: That tier isn't live yet
+     *
+     * **See examples dropdown below**
+     */
+    404: {
+        error: 'NotFound';
+        message: "Couldn't find your registration";
+    } | {
+        error: 'TierNotAvailable';
+        message: "That tier isn't open yet";
+    };
+};
+
 export type GetRegistrationChallengeWorldError = GetRegistrationChallengeWorldErrors[keyof GetRegistrationChallengeWorldErrors];
 
 export type GetRegistrationChallengeWorldResponses = {
     /**
-     * The floor plan, as world.json
+     * The world, as world.json
      */
     200: RegistrationChallengeWorld;
 };
 
 export type GetRegistrationChallengeWorldResponse = GetRegistrationChallengeWorldResponses[keyof GetRegistrationChallengeWorldResponses];
+
+export type GetRegistrationChallengeWorldByTierData = {
+    body?: never;
+    path: {
+        tier: ChallengeTier;
+    };
+    query?: never;
+    url: '/registration/challenge/world/{tier}/';
+};
+
+export type GetRegistrationChallengeWorldByTierErrors = {
+    /**
+     * One of:
+     * - MissingPro: You are not registered for this track
+     * - TierLocked: An earlier tier is incomplete
+     *
+     * **See examples dropdown below**
+     */
+    403: {
+        error: 'MissingPro';
+        message: 'You are not registered for this track';
+    } | {
+        error: 'TierLocked';
+        message: 'Pass the earlier tiers to unlock this floor plan.';
+    };
+    /**
+     * One of:
+     * - NotFound: Couldn't find your registration
+     * - TierNotAvailable: That tier isn't live yet
+     *
+     * **See examples dropdown below**
+     */
+    404: {
+        error: 'NotFound';
+        message: "Couldn't find your registration";
+    } | {
+        error: 'TierNotAvailable';
+        message: "That tier isn't open yet";
+    };
+};
+
+export type GetRegistrationChallengeWorldByTierError = GetRegistrationChallengeWorldByTierErrors[keyof GetRegistrationChallengeWorldByTierErrors];
+
+export type GetRegistrationChallengeWorldByTierResponses = {
+    /**
+     * The world, as world.json
+     */
+    200: RegistrationChallengeWorld;
+};
+
+export type GetRegistrationChallengeWorldByTierResponse = GetRegistrationChallengeWorldByTierResponses[keyof GetRegistrationChallengeWorldByTierResponses];
+
+export type PostRegistrationChallengeByTierData = {
+    body?: never;
+    path: {
+        tier: ChallengeTier;
+    };
+    query?: never;
+    url: '/registration/challenge/{tier}/';
+};
+
+export type PostRegistrationChallengeByTierErrors = {
+    /**
+     * One of:
+     * - InvalidPlan: The plan couldn't be graded (bad JSON, wrong shape, wrong instance, unknown ids)
+     * - NoFileUploaded: No .json file was uploaded
+     * - NoChallengeFound: No registration or challenge exists yet
+     *
+     * **See examples dropdown below**
+     */
+    400: {
+        error: 'InvalidPlan';
+        message: "Your plan.json couldn't be graded";
+        reason: string;
+    } | {
+        error: 'NoFileUploaded';
+        message: 'Please upload your plan.json';
+    } | {
+        error: 'NoChallengeFound';
+        message: 'No challenge found. Please request a challenge first.';
+    };
+    /**
+     * One of:
+     * - RegistrationClosed: Registration is closed
+     * - TierLocked: An earlier tier is incomplete
+     *
+     * **See examples dropdown below**
+     */
+    403: {
+        error: 'RegistrationClosed';
+        message: 'Registration is closed, check back next year!';
+    } | {
+        error: 'TierLocked';
+        message: 'Pass the earlier tiers to unlock this floor plan.';
+    };
+    /**
+     * That tier isn't live yet
+     */
+    404: {
+        error: 'TierNotAvailable';
+        message: "That tier isn't open yet";
+    };
+    /**
+     * Uploaded this tier less than 60 seconds ago
+     */
+    429: {
+        error: 'SubmissionTooSoon';
+        message: "You're uploading too fast. Wait a bit before trying this tier again.";
+        retryAfterSeconds: number;
+    };
+};
+
+export type PostRegistrationChallengeByTierError = PostRegistrationChallengeByTierErrors[keyof PostRegistrationChallengeByTierErrors];
+
+export type PostRegistrationChallengeByTierResponses = {
+    /**
+     * The plan was graded, the new challenge status is returned
+     */
+    200: RegistrationChallengeStatus;
+};
+
+export type PostRegistrationChallengeByTierResponse = PostRegistrationChallengeByTierResponses[keyof PostRegistrationChallengeByTierResponses];
 
 export type GetRegistrationDraftData = {
     body?: never;
@@ -4200,11 +5600,18 @@ export type PostRegistrationSubmitData = {
 
 export type PostRegistrationSubmitErrors = {
     /**
-     * Registration is already submitted, cannot update anymore
+     * One of:
+     * - AlreadySubmitted: Registration is already submitted, cannot update anymore
+     * - RegistrationEmailUnavailable: The authenticated account has no usable email address
+     *
+     * **See examples dropdown below**
      */
     400: {
         error: 'AlreadySubmitted';
         message: "You've already submitted your registration!";
+    } | {
+        error: 'RegistrationEmailUnavailable';
+        message: 'Your sign-in account needs a valid email address to submit your application.';
     };
     /**
      * Registration is closed
@@ -4221,7 +5628,7 @@ export type PostRegistrationSubmitResponses = {
     /**
      * The new registration information
      */
-    200: RegistrationApplicationSubmittedRequest;
+    200: RegistrationApplicationSubmitted;
 };
 
 export type PostRegistrationSubmitResponse = PostRegistrationSubmitResponses[keyof PostRegistrationSubmitResponses];

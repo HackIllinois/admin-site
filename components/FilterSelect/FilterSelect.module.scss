@@ -1,0 +1,232 @@
+@use "../../app/constants" as *;
+
+.root {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 0 1 auto;
+    min-width: 160px;
+    max-width: 100%;
+    height: 38px;
+    border: 1px solid $border-input;
+    border-radius: $radius-control;
+    background: $surface;
+    box-sizing: border-box;
+    font-family: $font-ui;
+
+    &[data-active="true"] {
+        border-color: $accent;
+        background: $selected-bg;
+    }
+
+    &:has(.trigger:focus-visible) {
+        @include focus-ring;
+    }
+}
+
+.trigger {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 10px 0 12px;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: $text;
+    cursor: pointer;
+    outline: none;
+}
+
+.label {
+    font-size: 12px;
+    color: $text-subtle;
+    white-space: nowrap;
+}
+
+.value {
+    flex: 1;
+    min-width: 0;
+    max-width: 260px;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.chevron {
+    flex: none;
+    color: $text-subtle;
+    transition: transform 0.12s;
+
+    .trigger[aria-expanded="true"] & {
+        transform: rotate(180deg);
+    }
+}
+
+.clear {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    margin-right: 5px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: $accent-hover;
+    cursor: pointer;
+
+    &:hover {
+        background: rgba($accent, 0.12);
+    }
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+}
+
+.popover {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+
+    &[data-align="right"] {
+        left: auto;
+        right: 0;
+    }
+
+    z-index: 30;
+    width: 360px;
+    max-width: calc(100vw - 32px);
+    padding: 8px;
+    border: 1px solid $border-input;
+    border-radius: $radius-card;
+    background: $surface;
+    box-shadow: 0 10px 30px rgba(26, 23, 20, 0.14);
+    box-sizing: border-box;
+}
+
+.search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid $border-input;
+    border-radius: $radius-control;
+    color: $text-subtle;
+
+    &:focus-within {
+        border-color: $accent;
+    }
+
+    input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        outline: none;
+        background: transparent;
+        font: inherit;
+        font-size: 14px;
+        color: $text;
+    }
+}
+
+.list {
+    max-height: 340px;
+    margin-top: 6px;
+    overflow-y: auto;
+}
+
+.group + .group {
+    margin-top: 6px;
+    border-top: 1px solid $border;
+}
+
+.heading {
+    padding: 10px 10px 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: $text-subtle;
+}
+
+.option {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 14px;
+    color: $text;
+    cursor: pointer;
+
+    &[data-current="true"] {
+        background: $hover-bg;
+    }
+
+    &[aria-selected="true"] {
+        background: $selected-bg;
+        font-weight: 500;
+    }
+
+    &[aria-selected="true"][data-current="true"] {
+        box-shadow: inset 0 0 0 1px rgba($accent, 0.35);
+    }
+}
+
+.check {
+    flex: none;
+    color: $accent;
+    visibility: hidden;
+
+    .option[aria-selected="true"] & {
+        visibility: visible;
+    }
+}
+
+.optionText {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.detail {
+    font-family: $font-mono;
+    font-size: 12px;
+    font-weight: 400;
+    color: $text-subtle;
+}
+
+.badge {
+    padding: 1px 7px;
+    border-radius: 9px;
+    background: $hover-bg;
+    font-size: 11px;
+    font-weight: 600;
+    color: $text-muted;
+}
+
+.count {
+    flex: none;
+    font-family: $font-mono;
+    font-size: 12px;
+    font-weight: 400;
+    color: $text-subtle;
+}
+
+.empty {
+    margin: 0;
+    padding: 14px 10px;
+    font-size: 14px;
+    color: $text-subtle;
+}

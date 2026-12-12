@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { accessibleRoutes } from "../util/routes"
-import { staffAccess } from "../util/staff-access"
+import { hasAdminAccess, staffAccess } from "../util/staff-access"
 import type { Role } from "../generated"
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server"
 import { config } from "../middleware"
@@ -17,6 +17,13 @@ test("the Admissions link is visible only to staff and admins", () => {
     )
     assert.equal(showAdmissions(["USER", "STAFF"]), true)
     assert.equal(showAdmissions(["ADMIN"]), true)
+})
+
+test("only admins can manage reviewer assignments", () => {
+    assert.equal(hasAdminAccess(["ADMIN"]), true)
+    assert.equal(hasAdminAccess(["STAFF"]), false)
+    assert.equal(hasAdminAccess(["STAFF", "MENTOR"]), false)
+    assert.equal(hasAdminAccess([]), false)
 })
 
 test("admissions authorizes only a verified staff or admin session", async () => {
@@ -74,6 +81,7 @@ test("middleware covers direct admissions routes and leaves email assets public"
 
     assert.equal(protectedRoute("/admissions"), true)
     assert.equal(protectedRoute("/admissions/review?id=example"), true)
+    assert.equal(protectedRoute("/referrals"), true)
     assert.equal(protectedRoute("/email/assets/banner.png"), false)
     assert.equal(protectedRoute("/account"), false)
 })

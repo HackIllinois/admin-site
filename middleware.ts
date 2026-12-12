@@ -1,7 +1,10 @@
 import { signInUrl, staffAccess } from "@/util/staff-access"
+import { localPreviewEnabled } from "@/util/local-preview"
 import { NextRequest, NextResponse } from "next/server"
 
 export async function middleware(request: NextRequest) {
+    if (localPreviewEnabled()) return NextResponse.next()
+
     const access = await staffAccess(request.cookies.get("jwt")?.value)
     if (access === "staff") return NextResponse.next()
 
@@ -14,7 +17,7 @@ export async function middleware(request: NextRequest) {
 
     return new NextResponse(
         access === "forbidden"
-            ? "Admissions is available to HackIllinois staff."
+            ? "This page is available to HackIllinois staff."
             : "Unable to verify staff access. Please try again.",
         {
             status: access === "forbidden" ? 403 : 503,
@@ -24,5 +27,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-    matcher: "/admissions/:path*",
+    matcher: ["/admissions/:path*", "/referrals/:path*"],
 }

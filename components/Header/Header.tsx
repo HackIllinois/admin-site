@@ -6,18 +6,23 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
 import Image from "next/image"
 import { useEffect, useState } from "react"
 import styles from "./Header.module.scss"
-
-const environment =
-    process.env.NEXT_PUBLIC_API_URL !== undefined ? "local" : "production"
+import { localPreviewEnabled } from "@/util/local-preview"
 
 export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
+    const localPreview = localPreviewEnabled()
+    const environment = localPreview
+        ? "preview"
+        : process.env.NEXT_PUBLIC_API_URL !== undefined
+          ? "local"
+          : "production"
     const [name, setName] = useState<string | undefined>()
 
     useEffect(() => {
+        if (localPreview) return
         UserService.getUser().then((result) => {
             if (result.data) setName(result.data.name)
         })
-    }, [])
+    }, [localPreview])
 
     return (
         <header className={styles.header}>
@@ -55,9 +60,15 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
                 <span
                     className={styles.avatar}
                     title={name}
-                    aria-label={name ? `Signed in as ${name}` : "User"}
+                    aria-label={
+                        localPreview
+                            ? "Local preview"
+                            : name
+                              ? `Signed in as ${name}`
+                              : "User"
+                    }
                 >
-                    {initialsOf(name)}
+                    {localPreview ? "LP" : initialsOf(name)}
                 </span>
             </div>
         </header>
