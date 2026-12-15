@@ -107,6 +107,17 @@ export async function loadReview(id: string): Promise<ReviewData> {
     }
 }
 
+export async function fetchResumeUrl(id: string): Promise<string> {
+    const { data, response } = await ResumeService.getResumeDownloadById({
+        path: { id },
+    })
+    if (!data?.url) {
+        throw new Error(resumeMessage(response?.status))
+    }
+
+    return data.url
+}
+
 export async function addReviewer(id: string, reviewerId: string) {
     unwrap(
         await AdmissionService.putAdmissionReviewByIdReviewers({

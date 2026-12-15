@@ -23,6 +23,7 @@ import {
     addReviewer,
     errorMessage,
     fetchNextId,
+    fetchResumeUrl,
     loadReview,
     removeReviewer,
     submitRubric,
@@ -84,6 +85,7 @@ export function ReviewPage() {
     const [saving, setSaving] = useState(false)
     const [busy, setBusy] = useState(false)
     const [saveError, setSaveError] = useState<string | null>(null)
+    const [resumeLinkError, setResumeLinkError] = useState<string | null>(null)
 
     const applyData = useCallback((d: ReviewData) => {
         const mine = d.details.reviews.find((r) => r.reviewerId === d.myId)
@@ -174,6 +176,55 @@ export function ReviewPage() {
                 : prev,
         )
     }, [data])
+
+    const openResume = async () => {
+        if (!data) return
+        setResumeLinkError(null)
+
+        const tab = window.open("", "_blank")
+        try {
+            const url = await fetchResumeUrl(data.id)
+            if (tab) {
+                tab.opener = null
+                tab.location.href = url
+            } else {
+                window.open(url, "_blank", "noopener,noreferrer")
+            }
+        } catch (e) {
+            tab?.close()
+            setResumeLinkError(errorMessage(e))
+        }
+    }
+
+    const downloadResume = async (fileName: string) => {
+        if (!data) return
+        setResumeLinkError(null)
+
+        let url: string
+        try {
+            url = await fetchResumeUrl(data.id)
+        } catch (e) {
+            setResumeLinkError(errorMessage(e))
+            return
+        }
+
+        try {
+            const res = await fetch(url)
+            if (!res.ok) {
+                throw new Error(res.statusText)
+            }
+
+            const blobUrl = URL.createObjectURL(await res.blob())
+            const link = document.createElement("a")
+            link.href = blobUrl
+            link.download = fileName
+
+            link.click()
+            URL.revokeObjectURL(blobUrl)
+        } catch {
+            window.open(url, "_blank", "noopener,noreferrer")
+        }
+    }
 
     const changeReviewer = async (action: () => Promise<void>) => {
         if (!data || !hasAdminAccess(data.myRoles)) {
@@ -368,24 +419,32 @@ export function ReviewPage() {
                             <h2 className={styles.cardTitle}>RESUME</h2>
                             {data.resumeUrl ? (
                                 <div className={styles.buttonGroup}>
-                                    <a
+                                    <button
+                                        type="button"
                                         className={styles.button}
-                                        href={data.resumeUrl}
-                                        target="_blank"
-                                        rel="noreferrer"
+                                        onClick={openResume}
                                     >
                                         Open full size
-                                    </a>
-                                    <a
+                                    </button>
+                                    <button
+                                        type="button"
                                         className={styles.button}
-                                        href={data.resumeUrl}
-                                        download
+                                        onClick={() =>
+                                            downloadResume(
+                                                `${fullName || data.id} resume.pdf`,
+                                            )
+                                        }
                                     >
                                         Download PDF
-                                    </a>
+                                    </button>
                                 </div>
                             ) : null}
                         </div>
+                        {resumeLinkError ? (
+                            <p className={styles.placeholder}>
+                                {resumeLinkError}
+                            </p>
+                        ) : null}
                         {data.resumeUrl ? (
                             <div className={styles.resumeFrame}>
                                 <iframe
