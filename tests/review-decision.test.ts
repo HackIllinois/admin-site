@@ -59,3 +59,11 @@ test("shouldSendDecision sends only when the tag changed or an amount was typed"
     )
     assert.equal(shouldSendDecision("ADMITTED", "ADMITTED", "80"), false)
 })
+
+test("a correction only sends reimbursement if the stored amount changed", () => {
+    const tag = "ADMITTED_REIMBURSED"
+    assert.equal(shouldSendDecision(tag, tag, "80", 80), false)
+    assert.equal(shouldSendDecision(tag, tag, "70", 80), true)
+    assert.equal(shouldSendDecision(tag, tag, "", 80), true)
+    assert.equal(shouldSendDecision(tag, tag, "0", 0), false)
+})

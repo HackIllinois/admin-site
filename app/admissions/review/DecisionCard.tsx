@@ -14,6 +14,8 @@ type Props = {
     isAdmin: boolean
     myId: string
     notes: string
+    readOnly: boolean
+    onCancel?: () => void
     saving: boolean
     busy: boolean
     onTag: (tag: ApplicantTag) => void
@@ -30,7 +32,7 @@ function formatZScore(score: number | undefined) {
 }
 
 export function DecisionCard(props: Props) {
-    const disabled = props.saving || props.busy
+    const disabled = props.saving || props.busy || props.readOnly
 
     return (
         <div className={styles.card}>
@@ -41,7 +43,7 @@ export function DecisionCard(props: Props) {
                 <textarea
                     rows={3}
                     value={props.notes}
-                    disabled={props.saving}
+                    disabled={disabled}
                     placeholder="Notes for this review"
                     onChange={(e) => props.onNotes(e.target.value)}
                 />
@@ -53,14 +55,29 @@ export function DecisionCard(props: Props) {
                 disabled={disabled}
                 onClick={props.onSave}
             >
-                {props.saving ? "Saving…" : "Save & next applicant"}
+                {props.saving
+                    ? "Saving…"
+                    : props.onCancel
+                      ? "Save correction"
+                      : "Save & next applicant"}
             </button>
+            {props.onCancel && (
+                <button
+                    type="button"
+                    className={styles.button}
+                    disabled={props.saving}
+                    onClick={props.onCancel}
+                >
+                    Cancel correction
+                </button>
+            )}
         </div>
     )
 }
 
 function AdminDecision(props: Props) {
-    const disabled = props.saving || props.busy
+    const canAssign = !props.readOnly && !props.onCancel
+    const disabled = props.saving || props.busy || props.readOnly
     return (
         <>
             <h2 className={styles.cardTitle}>DECISION</h2>
@@ -71,7 +88,7 @@ function AdminDecision(props: Props) {
                         type="button"
                         role="radio"
                         aria-checked={props.tag === t}
-                        disabled={props.saving}
+                        disabled={disabled}
                         className={styles.tagRow}
                         onClick={() => props.onTag(t)}
                     >
@@ -90,7 +107,7 @@ function AdminDecision(props: Props) {
                             type="number"
                             min={0}
                             value={props.reimbursement}
-                            disabled={props.saving}
+                            disabled={disabled}
                             onChange={(e) =>
                                 props.onReimbursement(e.target.value)
                             }
@@ -123,7 +140,7 @@ function AdminDecision(props: Props) {
                                     props.reviewerScores.get(r.reviewerId),
                                 )}
                             </span>
-                            {canRemoveReviewer(r.scored) ? (
+                            {canAssign && canRemoveReviewer(r.scored) ? (
                                 <button
                                     type="button"
                                     className={styles.chipRemove}
@@ -140,7 +157,7 @@ function AdminDecision(props: Props) {
                             )}
                         </span>
                     ))}
-                    {!props.reviewers.some((r) => r.isMe) && (
+                    {canAssign && !props.reviewers.some((r) => r.isMe) && (
                         <button
                             type="button"
                             className={styles.button}
@@ -150,24 +167,26 @@ function AdminDecision(props: Props) {
                             Assign to me
                         </button>
                     )}
-                    <select
-                        aria-label="Add reviewer"
-                        className={styles.addReviewer}
-                        disabled={disabled}
-                        value=""
-                        onChange={(e) => {
-                            if (e.target.value) {
-                                props.onAddReviewer(e.target.value)
-                            }
-                        }}
-                    >
-                        <option value="">+ Add reviewer</option>
-                        {props.addable.map((u) => (
-                            <option key={u.userId} value={u.userId}>
-                                {u.name}
-                            </option>
-                        ))}
-                    </select>
+                    {canAssign && (
+                        <select
+                            aria-label="Add reviewer"
+                            className={styles.addReviewer}
+                            disabled={disabled}
+                            value=""
+                            onChange={(e) => {
+                                if (e.target.value) {
+                                    props.onAddReviewer(e.target.value)
+                                }
+                            }}
+                        >
+                            <option value="">+ Add reviewer</option>
+                            {props.addable.map((u) => (
+                                <option key={u.userId} value={u.userId}>
+                                    {u.name}
+                                </option>
+                            ))}
+                        </select>
+                    )}
                 </div>
             </div>
         </>
