@@ -54,6 +54,7 @@ import {
     type ReferralLinkSummary,
     type ReferralSourceFilter,
 } from "@/util/referral"
+import { toggleRange } from "@/util/filter-select"
 import { FilterSelect } from "@/components/FilterSelect/FilterSelect"
 import { listLinks } from "../referrals/api"
 import { admissionsPreviewApplicants } from "@/util/admissions-preview"
@@ -63,8 +64,72 @@ type LoadState =
     | { status: "error"; message: string }
     | { status: "ready"; rows: ApplicantListRow[] }
 
-const TAG_FILTERS: TagFilter[] = ["all", ...APPLICANT_TAGS]
-const TRACK_FILTERS: TrackFilter[] = ["all", ...APPLICANT_TRACKS]
+function FilterPills<T extends string>(props: {
+    label: string
+    values: T[]
+    onChange: (values: T[]) => void
+    options: { value: T; label: string; dot?: string }[]
+    counts?: Record<T | "all", number>
+}) {
+    const { label, values, options, counts, onChange } = props
+    const anchor = useRef<T | null>(null)
+    return (
+        <div role="group" aria-label={label} className={styles.filterRow}>
+            <span className={styles.rowLabel}>{label}</span>
+            <div className={styles.pills}>
+                <button
+                    type="button"
+                    aria-pressed={values.length === 0}
+                    className={styles.pill}
+                    onClick={() => {
+                        anchor.current = null
+                        onChange([])
+                    }}
+                >
+                    {counts ? "All" : "Any"}
+                    {counts && (
+                        <span className={styles.pillCount}>{counts.all}</span>
+                    )}
+                </button>
+                {options.map(({ value, label, dot }) => (
+                    <button
+                        key={value}
+                        type="button"
+                        aria-pressed={values.includes(value)}
+                        className={styles.pill}
+                        onClick={(event) => {
+                            const order = options.map((option) => option.value)
+                            onChange(
+                                toggleRange(
+                                    values,
+                                    order,
+                                    value,
+                                    event.shiftKey && values.length
+                                        ? anchor.current
+                                        : null,
+                                ),
+                            )
+                            anchor.current = value
+                        }}
+                    >
+                        {dot && (
+                            <span
+                                className={styles.pillDot}
+                                style={{ background: dot }}
+                            />
+                        )}
+                        {label}
+                        {counts && (
+                            <span className={styles.pillCount}>
+                                {counts[value]}
+                            </span>
+                        )}
+                    </button>
+                ))}
+            </div>
+        </div>
+    )
+}
 
 // Track and interest tags are a bonus: if their data can't load, show the
 // list without them. Interest needs only registrations; track also needs
@@ -170,14 +235,15 @@ export default function Admissions() {
     const [state, setState] = useState<LoadState>({ status: "loading" })
     const [attempt, setAttempt] = useState(0)
     const [query, setQuery] = useState("")
-    const [reviewer, setReviewer] = useState("all")
-    const [tag, setTag] = useState<TagFilter>("all")
-    const [school, setSchool] = useState("")
+    const [reviewer, setReviewer] = useState<string[]>([])
+    const [tag, setTag] = useState<TagFilter[]>([])
+    const [school, setSchool] = useState<string[]>([])
     const [boosters, setBoosters] = useState<BoosterFilter[]>([])
-    const [track, setTrack] = useState<TrackFilter>("all")
-    const [interest, setInterest] = useState<InterestFilter>("all")
-    const [referralSource, setReferralSource] =
-        useState<ReferralSourceFilter>("all")
+    const [track, setTrack] = useState<TrackFilter[]>([])
+    const [interest, setInterest] = useState<InterestFilter[]>([])
+    const [referralSource, setReferralSource] = useState<
+        ReferralSourceFilter[]
+    >([])
     // All referral links, so that a link with no applicants yet is a choice.
     // Only admins can list them; for staff, the links in the rows are used.
     const [referralLinks, setReferralLinks] = useState<ReferralLinkSummary[]>(
@@ -201,7 +267,7 @@ export default function Admissions() {
         const source = new URLSearchParams(window.location.search).get(
             "referral",
         )
-        if (source) setReferralSource(source)
+        if (source && source !== "all") setReferralSource([source])
     }, [])
 
     useEffect(() => {
@@ -332,13 +398,13 @@ export default function Admissions() {
 
     const activeFilters = [
         query.trim() !== "",
-        reviewer !== "all",
-        school !== "",
-        tag !== "all",
-        track !== "all",
-        interest !== "all",
+        reviewer.length > 0,
+        school.length > 0,
+        tag.length > 0,
+        track.length > 0,
+        interest.length > 0,
         boosters.length > 0,
-        referralSource !== "all",
+        referralSource.length > 0,
     ].filter(Boolean).length
 
     const canAssign = assignContext !== null
@@ -419,13 +485,13 @@ export default function Admissions() {
 
     const clearFilters = () => {
         setQuery("")
-        setReviewer("all")
-        setSchool("")
-        setTag("all")
-        setTrack("all")
-        setInterest("all")
+        setReviewer([])
+        setSchool([])
+        setTag([])
+        setTrack([])
+        setInterest([])
         setBoosters([])
-        setReferralSource("all")
+        setReferralSource([])
     }
 
     return (
@@ -529,35 +595,27 @@ export default function Admissions() {
                             onChange={(e) => setQuery(e.target.value)}
                         />
                     </label>
-                    <label className={styles.select}>
-                        <span className={styles.selectLabel}>Reviewer</span>
-                        <select
-                            value={reviewer}
-                            onChange={(e) => setReviewer(e.target.value)}
-                        >
-                            {options.map((o) => (
-                                <option key={o.value} value={o.value}>
-                                    {o.label}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className={styles.select}>
-                        <span className={styles.selectLabel}>School</span>
-                        <select
-                            value={school}
-                            onChange={(e) => setSchool(e.target.value)}
-                        >
-                            {schools.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                    {option.label}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
+                    <FilterSelect
+                        label="Reviewer"
+                        values={reviewer}
+                        groups={[{ options }]}
+                        onChange={setReviewer}
+                        defaultValue="all"
+                        searchLabel="Search reviewers"
+                        emptyText="No reviewer matches."
+                    />
+                    <FilterSelect
+                        label="School"
+                        values={school}
+                        groups={[{ options: schools }]}
+                        onChange={setSchool}
+                        defaultValue=""
+                        searchLabel="Search schools"
+                        emptyText="No school matches."
+                    />
                     <FilterSelect
                         label="Referral"
-                        value={referralSource}
+                        values={referralSource}
                         groups={referralSources}
                         onChange={setReferralSource}
                         defaultValue="all"
@@ -567,146 +625,47 @@ export default function Admissions() {
                 </div>
 
                 <div className={styles.filterRows}>
-                    <div
-                        role="group"
-                        aria-labelledby="filter-decision"
-                        className={styles.filterRow}
-                    >
-                        <span id="filter-decision" className={styles.rowLabel}>
-                            Decision
-                        </span>
-                        <div className={styles.pills}>
-                            {TAG_FILTERS.map((t) => (
-                                <button
-                                    key={t}
-                                    type="button"
-                                    aria-pressed={tag === t}
-                                    className={styles.pill}
-                                    onClick={() => setTag(t)}
-                                >
-                                    {t !== "all" && (
-                                        <span
-                                            className={styles.pillDot}
-                                            style={{
-                                                background: tagStyle(t).dot,
-                                            }}
-                                        />
-                                    )}
-                                    {t === "all" ? "All" : tagLabel(t)}
-                                    <span className={styles.pillCount}>
-                                        {counts[t]}
-                                    </span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div
-                        role="group"
-                        aria-labelledby="filter-track"
-                        className={styles.filterRow}
-                    >
-                        <span id="filter-track" className={styles.rowLabel}>
-                            Track
-                        </span>
-                        <div className={styles.pills}>
-                            {TRACK_FILTERS.map((t) => (
-                                <button
-                                    key={t}
-                                    type="button"
-                                    aria-pressed={track === t}
-                                    className={styles.pill}
-                                    onClick={() => setTrack(t)}
-                                >
-                                    {t !== "all" && t !== "unknown" && (
-                                        <span
-                                            className={styles.pillDot}
-                                            style={{
-                                                background: trackStyle(t).dot,
-                                            }}
-                                        />
-                                    )}
-                                    {t === "all"
-                                        ? "All"
-                                        : t === "unknown"
-                                          ? "No track"
-                                          : trackLabel(t)}
-                                    <span className={styles.pillCount}>
-                                        {tracks[t]}
-                                    </span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div
-                        role="group"
-                        aria-labelledby="filter-interest"
-                        className={styles.filterRow}
-                    >
-                        <span id="filter-interest" className={styles.rowLabel}>
-                            Interest
-                        </span>
-                        <div className={styles.pills}>
-                            {INTEREST_FILTERS.map((option) => (
-                                <button
-                                    key={option.value}
-                                    type="button"
-                                    aria-pressed={interest === option.value}
-                                    className={styles.pill}
-                                    onClick={() => setInterest(option.value)}
-                                >
-                                    {option.label}
-                                    <span className={styles.pillCount}>
-                                        {interests[option.value]}
-                                    </span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div
-                        role="group"
-                        aria-labelledby="filter-boosters"
-                        className={styles.filterRow}
-                    >
-                        <span id="filter-boosters" className={styles.rowLabel}>
-                            Boosters
-                        </span>
-                        <div className={styles.pills}>
-                            <button
-                                type="button"
-                                aria-pressed={boosters.length === 0}
-                                className={styles.pill}
-                                onClick={() => setBoosters([])}
-                            >
-                                Any
-                            </button>
-                            {BOOSTER_FILTERS.map((booster) => (
-                                <button
-                                    key={booster.value}
-                                    type="button"
-                                    aria-pressed={boosters.includes(
-                                        booster.value,
-                                    )}
-                                    className={styles.pill}
-                                    onClick={() =>
-                                        setBoosters((selected) =>
-                                            selected.includes(booster.value)
-                                                ? selected.filter(
-                                                      (value) =>
-                                                          value !==
-                                                          booster.value,
-                                                  )
-                                                : [...selected, booster.value],
-                                        )
-                                    }
-                                >
-                                    {booster.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
+                    <FilterPills
+                        label="Decision"
+                        values={tag}
+                        onChange={setTag}
+                        options={APPLICANT_TAGS.map((value) => ({
+                            value,
+                            label: tagLabel(value),
+                            dot: tagStyle(value).dot,
+                        }))}
+                        counts={counts}
+                    />
+                    <FilterPills
+                        label="Track"
+                        values={track}
+                        onChange={setTrack}
+                        options={APPLICANT_TRACKS.map((value) => ({
+                            value,
+                            label: trackLabel(value),
+                            dot: trackStyle(value).dot,
+                        }))}
+                        counts={tracks}
+                    />
+                    <FilterPills
+                        label="Interest"
+                        values={interest}
+                        onChange={setInterest}
+                        options={INTEREST_FILTERS.filter(
+                            (option) => option.value !== "all",
+                        )}
+                        counts={interests}
+                    />
+                    <FilterPills
+                        label="Boosters"
+                        values={boosters}
+                        onChange={setBoosters}
+                        options={BOOSTER_FILTERS}
+                    />
+                    <span className={styles.resultCount}>
+                        Choose one or more options per filter. Shift-click to
+                        select a range.
+                    </span>
                 </div>
 
                 <div className={styles.filterFooter}>

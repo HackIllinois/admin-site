@@ -358,3 +358,91 @@ test("filterApplicants filters by referral source, and the referral booster filt
     // Only the staff referral gives the booster, and nobody is reviewed yet
     assert.deepEqual(ids({ boosters: ["referral"] }), ["by-staff"])
 })
+
+test("reviewer and decision filters match any choice within each group, and require both groups", () => {
+    const reviewer = ["none", "r2"]
+    assert.deepEqual(
+        filterApplicants(rows, {
+            query: "",
+            reviewer,
+            tag: ["ADMITTED", "REJECTED"],
+        }).map((r) => r.userId),
+        ["c"],
+    )
+    assert.equal(tagCounts(rows, reviewer).all, 2)
+    // A row with both reviewers counts only once.
+    assert.equal(tagCounts(rows, ["r1", "r2"]).all, 2)
+    assert.deepEqual(
+        filterApplicants(rows, { query: "", reviewer: [], tag: [] }),
+        rows,
+    )
+})
+
+test("school, track, interest, and referral filters each accept several choices and keep search order", () => {
+    const list = [
+        row({
+            userId: "first",
+            school: "UIUC",
+            name: "Anna Lee",
+            track: "PRO_DONE",
+            interest: { software: true, hardware: false },
+        }),
+        row({
+            userId: "second",
+            school: "Purdue",
+            name: "Lee Davis",
+            track: "PRO_NOT_DONE",
+            interest: { software: false, hardware: true },
+            referral: {
+                referred: true,
+                booster: true,
+                link: null,
+                emailReferrers: [{ userId: "s1", name: null }],
+            },
+        }),
+        row({
+            userId: "differentTrack",
+            name: "Lee",
+            track: "GENERAL",
+            interest: { software: true, hardware: true },
+        }),
+        row({
+            userId: "otherSchool",
+            name: "Lee",
+            school: "UIC",
+            track: "PRO_DONE",
+            interest: { software: true, hardware: false },
+        }),
+        row({
+            userId: "otherInterest",
+            name: "Lee",
+            track: "PRO_DONE",
+            interest: { software: false, hardware: false },
+        }),
+        row({
+            userId: "otherReferral",
+            name: "Lee",
+            track: "PRO_DONE",
+            interest: { software: true, hardware: false },
+            referral: {
+                referred: true,
+                booster: true,
+                link: null,
+                emailReferrers: [{ userId: "s2", name: null }],
+            },
+        }),
+    ]
+    const matches = filterApplicants(list, {
+        query: "lee",
+        reviewer: [],
+        tag: [],
+        school: ["  uiUC ", "PURDUE"],
+        track: ["PRO_DONE", "PRO_NOT_DONE"],
+        interest: ["hardware", "software"],
+        referralSource: ["none", "email:s1"],
+    })
+    assert.deepEqual(
+        matches.map((r) => r.userId),
+        ["second", "first"],
+    )
+})

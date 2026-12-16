@@ -1,4 +1,4 @@
-// Data for the FilterSelect component: one choice from options in sections
+// Data for the FilterSelect component: choices grouped into sections
 
 export type FilterOption = {
     value: string
@@ -62,4 +62,27 @@ export function moveFilterOption(
     const index = current === null ? -1 : values.indexOf(current)
     if (index === -1) return step === 1 ? values[0] : values[values.length - 1]
     return values[Math.min(values.length - 1, Math.max(0, index + step))]
+}
+
+// Shift applies the clicked choice's new state to the whole visible range.
+// Keep selections outside that range, even when a search hides the anchor.
+export function toggleRange<T extends string>(
+    selected: readonly T[],
+    order: readonly T[],
+    value: T,
+    anchor: T | null,
+): T[] {
+    const start = anchor === null ? -1 : order.indexOf(anchor)
+    const end = order.indexOf(value)
+    const range =
+        start < 0 || end < 0
+            ? [value]
+            : order.slice(Math.min(start, end), Math.max(start, end) + 1)
+    const next = new Set(selected)
+    const remove = next.has(value)
+    for (const item of range) {
+        if (remove) next.delete(item)
+        else next.add(item)
+    }
+    return [...next]
 }

@@ -4,6 +4,7 @@ import {
     findFilterOption,
     moveFilterOption,
     searchFilterGroups,
+    toggleRange,
     type FilterGroup,
 } from "@/util/filter-select"
 import {
@@ -19,11 +20,10 @@ import styles from "./FilterSelect.module.scss"
 type Props = {
     // Shown before the selected option, for example "Referral"
     label: string
-    value: string
+    values: string[]
     groups: FilterGroup[]
-    onChange: (value: string) => void
-    // The value that means "no filter". With another value, the button shows
-    // a control to clear the filter.
+    onChange: (values: string[]) => void
+    // Choosing this option clears the filter.
     defaultValue: string
     searchLabel: string
     emptyText: string
@@ -32,11 +32,10 @@ type Props = {
 // The width of the menu, as in FilterSelect.module.scss
 const POPOVER_WIDTH = 360
 
-// A filter with one choice from options in sections, with a search box and a
-// count for each option. Use it in place of a <select> when the list is long
-// or has different kinds of options.
+// Keep the search open while choosing options from one or more sections.
 export function FilterSelect(props: Props) {
-    const { groups, value, onChange } = props
+    const { groups, values, onChange, defaultValue } = props
+    const anchor = useRef<string | null>(null)
     const [open, setOpen] = useState(false)
     const [query, setQuery] = useState("")
     // The option that the arrow keys are on
@@ -54,29 +53,51 @@ export function FilterSelect(props: Props) {
         () => searchFilterGroups(groups, query),
         [groups, query],
     )
-    const selected = findFilterOption(groups, value)
+    const first = values[0] ?? defaultValue
+    const summary =
+        values.length > 1
+            ? `${values.length} selected`
+            : (findFilterOption(groups, first)?.label ?? first)
 
     const close = (focusTrigger: boolean) => {
+        anchor.current = null
         setOpen(false)
         setQuery("")
         if (focusTrigger) triggerRef.current?.focus()
     }
 
-    const pick = (optionValue: string) => {
-        onChange(optionValue)
-        close(true)
+    const pick = (value: string, shift: boolean) => {
+        if (value === defaultValue) {
+            anchor.current = null
+            onChange([])
+        } else {
+            const order = shown
+                .flatMap((group) => group.options.map((option) => option.value))
+                .filter((option) => option !== defaultValue)
+            onChange(
+                toggleRange(
+                    values,
+                    order,
+                    value,
+                    shift ? anchor.current : null,
+                ),
+            )
+            anchor.current = value
+        }
+        setActive(value)
+        searchRef.current?.focus()
     }
 
     useEffect(() => {
         if (!open) return
-        setActive(value)
+        setActive(first)
         searchRef.current?.focus()
         const onPointerDown = (event: PointerEvent) => {
             if (!rootRef.current?.contains(event.target as Node)) close(false)
         }
         document.addEventListener("pointerdown", onPointerDown)
         return () => document.removeEventListener("pointerdown", onPointerDown)
-        // Only when the menu opens: `value` and `close` are read at that time
+        // Only when the menu opens: `first` and `close` are read at that time
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open])
 
@@ -104,7 +125,8 @@ export function FilterSelect(props: Props) {
             )
         } else if (event.key === "Enter") {
             event.preventDefault()
-            if (active !== null && findFilterOption(shown, active)) pick(active)
+            if (active !== null && findFilterOption(shown, active))
+                pick(active, event.shiftKey)
         } else if (event.key === "Tab") {
             close(false)
         }
@@ -114,7 +136,7 @@ export function FilterSelect(props: Props) {
         <div
             ref={rootRef}
             className={styles.root}
-            data-active={value !== props.defaultValue}
+            data-active={values.length > 0}
         >
             <button
                 ref={triggerRef}
@@ -134,7 +156,7 @@ export function FilterSelect(props: Props) {
                 }}
             >
                 <span className={styles.label}>{props.label}</span>
-                <span className={styles.value}>{selected?.label ?? value}</span>
+                <span className={styles.value}>{summary}</span>
                 <svg
                     className={styles.chevron}
                     width="14"
@@ -148,13 +170,13 @@ export function FilterSelect(props: Props) {
                     <path d="M6 9l6 6 6-6" />
                 </svg>
             </button>
-            {value !== props.defaultValue ? (
+            {values.length > 0 ? (
                 <button
                     type="button"
                     className={styles.clear}
                     aria-label={`Clear the ${props.label} filter`}
                     onClick={() => {
-                        onChange(props.defaultValue)
+                        onChange([])
                         close(true)
                     }}
                 >
@@ -220,6 +242,7 @@ export function FilterSelect(props: Props) {
                     <div
                         id={`${id}-list`}
                         role="listbox"
+                        aria-multiselectable="true"
                         aria-label={props.label}
                         className={styles.list}
                     >
@@ -243,10 +266,19 @@ export function FilterSelect(props: Props) {
                                         key={option.value}
                                         id={optionId(option.value)}
                                         role="option"
-                                        aria-selected={option.value === value}
+                                        aria-selected={
+                                            option.value === defaultValue
+                                                ? values.length === 0
+                                                : values.includes(option.value)
+                                        }
                                         data-current={option.value === active}
                                         className={styles.option}
-                                        onClick={() => pick(option.value)}
+                                        onMouseDown={(event) =>
+                                            event.preventDefault()
+                                        }
+                                        onClick={(event) =>
+                                            pick(option.value, event.shiftKey)
+                                        }
                                         onPointerMove={() =>
                                             setActive(option.value)
                                         }
