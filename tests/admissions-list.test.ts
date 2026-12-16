@@ -3,6 +3,7 @@ import { test } from "node:test"
 import type { Applicant } from "../generated"
 import {
     aiScoreText,
+    canAssignApplicant,
     applicantPage,
     computeStats,
     filterApplicants,
@@ -489,4 +490,22 @@ test("applicantPage shows 50 matches in order and clamps pages when the result s
         totalPages: 1,
         first: 0,
     })
+})
+
+test("assignment skips both sent and pending decision emails", () => {
+    const open = row({ userId: "open" })
+    const sent = {
+        ...open,
+        userId: "sent",
+        decisionLock: { state: "sent" as const, version: 1 },
+    }
+    const pending = {
+        ...open,
+        userId: "sending",
+        decisionLock: { state: "sending" as const, version: 0 },
+    }
+    assert.deepEqual(
+        [open, sent, pending].filter(canAssignApplicant).map((r) => r.userId),
+        ["open"],
+    )
 })

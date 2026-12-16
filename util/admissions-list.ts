@@ -79,6 +79,11 @@ export type ListStats = {
 
 export type TagCounts = Record<TagFilter, number>
 
+// The API includes decisionLock while mail is in flight and after it was sent.
+export function canAssignApplicant(row: ApplicantListRow) {
+    return !("decisionLock" in row && row.decisionLock)
+}
+
 export function computeStats(rows: ApplicantListRow[]): ListStats {
     return {
         total: rows.length,
