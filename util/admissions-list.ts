@@ -35,8 +35,6 @@ export type BoosterFilter =
     | "referral"
 
 export type ApplicantListRow = Applicant & {
-    // Older API versions only provide the score itself.
-    aiGraded?: boolean
     // null when the applicant's registration could not be loaded
     track?: ApplicantTrack | null
     // null when the applicant's registration could not be loaded
