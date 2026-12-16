@@ -254,7 +254,10 @@ export function ReviewPage() {
                 boosters,
                 ...(comment ? { comment } : {}),
             })
-            if (shouldSendDecision(data.tag, tag, reimbursement)) {
+            if (
+                hasAdminAccess(data.myRoles) &&
+                shouldSendDecision(data.tag, tag, reimbursement)
+            ) {
                 const saved = await submitTag(data.id, tag, amount)
                 setTag(saved)
                 setData((prev) => (prev ? { ...prev, tag: saved } : prev))
@@ -297,8 +300,8 @@ export function ReviewPage() {
     const names = new Map(data.staff.map((u) => [u.userId, u.name]))
     const reviewers = reviewerRows(data.reviewers, names, data.myId)
     const assigned = new Set(reviewers.map((r) => r.reviewerId))
-    const canManageReviewers = hasAdminAccess(data.myRoles)
-    const addable = canManageReviewers
+    const isAdmin = hasAdminAccess(data.myRoles)
+    const addable = isAdmin
         ? assignableReviewers(data.staff, assigned, data.myId)
         : []
 
@@ -341,10 +344,12 @@ export function ReviewPage() {
                                 <dt>Hackathons before</dt>
                                 <dd>{reg.hackathonsParticipated || "—"}</dd>
                             </div>
-                            <div>
-                                <dt>Rubric average</dt>
-                                <dd>{formatHumanTotal(data.humanTotal)}</dd>
-                            </div>
+                            {isAdmin && (
+                                <div>
+                                    <dt>Rubric average</dt>
+                                    <dd>{formatHumanTotal(data.humanTotal)}</dd>
+                                </div>
+                            )}
                             <div>
                                 <dt>Interest</dt>
                                 <dd>{interestLabel(applicantInterest(reg))}</dd>
@@ -465,7 +470,7 @@ export function ReviewPage() {
 
                 <aside className={styles.side}>
                     <ScoreCard
-                        aiScore={data.details.aiScore}
+                        aiScore={isAdmin ? data.details.aiScore : null}
                         aiReasons={data.details.aiReasons}
                         aiGradedAt={data.details.aiGradedAt}
                         technical={technical}
@@ -490,7 +495,8 @@ export function ReviewPage() {
                         reimbursement={reimbursement}
                         reviewers={reviewers}
                         addable={addable}
-                        canManageReviewers={canManageReviewers}
+                        isAdmin={isAdmin}
+                        myId={data.myId}
                         notes={notes}
                         saving={saving}
                         busy={busy}

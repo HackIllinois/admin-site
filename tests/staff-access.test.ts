@@ -85,3 +85,23 @@ test("middleware covers direct admissions routes and leaves email assets public"
     assert.equal(protectedRoute("/email/assets/banner.png"), false)
     assert.equal(protectedRoute("/account"), false)
 })
+
+test("email pages and navigation are limited to admins, including direct visits", async () => {
+    for (const url of ["/email", "/newsletters"]) {
+        assert(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url }))
+        for (const role of ["STAFF", "ADMIN", "USER"] as const) {
+            assert.equal(
+                accessibleRoutes([role]).some((r) => r.path === url),
+                role === "ADMIN",
+            )
+            assert.equal(
+                await staffAccess(
+                    "local",
+                    async () => Response.json({ roles: [role] }),
+                    url,
+                ),
+                role === "ADMIN" ? "staff" : "forbidden",
+            )
+        }
+    }
+})

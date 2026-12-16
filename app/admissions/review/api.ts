@@ -11,6 +11,7 @@ import {
     type Role,
     type UserInfo,
 } from "@/generated"
+import { hasAdminAccess } from "@/util/staff-access"
 import type { RubricReviewRequest } from "@/util/review-rubric"
 import { applicantTrack, type ApplicantTrack } from "@/util/applicant-tracks"
 import { resumeMessage } from "@/util/resume-status"
@@ -73,19 +74,22 @@ async function loadReviewDecision(id: string) {
 }
 
 export async function loadReview(id: string): Promise<ReviewData> {
-    const [registration, details, applicants, staff, me, resume, decision] =
+    const currentUser = unwrap(await AuthService.getAuthRoles())
+    const [registration, details, applicants, staff, resume, decision] =
         await Promise.all([
             RegistrationService.getRegistrationUseridById({ path: { id } }),
             AdmissionService.getAdmissionReviewById({ path: { id } }),
             AdmissionService.getAdmissionApplicants(),
-            AuthService.getAuthRolesListInfoByRole({ path: { role: "STAFF" } }),
-            AuthService.getAuthRoles(),
+            hasAdminAccess(currentUser.roles)
+                ? AuthService.getAuthRolesListInfoByRole({
+                      path: { role: "STAFF" },
+                  })
+                : null,
             ResumeService.getResumeDownloadById({ path: { id } }),
             loadReviewDecision(id),
         ])
 
     const row = unwrap(applicants).find((a) => a.userId === id)
-    const currentUser = unwrap(me)
     const reg = unwrap(registration)
     const reviewDetails = unwrap(details)
     const resumeUrl = resume.error ? null : (resume.data?.url ?? null)
@@ -101,7 +105,7 @@ export async function loadReview(id: string): Promise<ReviewData> {
         // A missing resume is not fatal; the page shows a note instead.
         resumeUrl,
         resumeError: resumeUrl ? null : resumeMessage(resume.response?.status),
-        staff: unwrap(staff).userInfo,
+        staff: staff ? unwrap(staff).userInfo : [],
         myId: currentUser.id,
         myRoles: currentUser.roles,
     }
