@@ -6,6 +6,7 @@ import { TagPill } from "./TagPill"
 import styles from "./style.module.scss"
 
 type Props = {
+    children: React.ReactNode
     tag: ApplicantTag
     reimbursement: string
     reviewers: ReviewerRow[]
@@ -33,29 +34,37 @@ export function DecisionCard(props: Props) {
     const disabled = props.saving || props.busy
 
     return (
-        <div className={styles.card}>
-            {props.isAdmin && <AdminDecision {...props} />}
+        <>
+            <div className={styles.reviewTools}>
+                {props.children}
+                {props.isAdmin && (
+                    <div className={styles.card}>
+                        <AdminDecision {...props} />
+                    </div>
+                )}
+            </div>
+            <div className={styles.card}>
+                <label className={styles.field}>
+                    Internal notes
+                    <textarea
+                        rows={3}
+                        value={props.notes}
+                        disabled={props.saving}
+                        placeholder="Notes for this review"
+                        onChange={(e) => props.onNotes(e.target.value)}
+                    />
+                </label>
 
-            <label className={styles.field}>
-                Internal notes
-                <textarea
-                    rows={3}
-                    value={props.notes}
-                    disabled={props.saving}
-                    placeholder="Notes for this review"
-                    onChange={(e) => props.onNotes(e.target.value)}
-                />
-            </label>
-
-            <button
-                type="button"
-                className={styles.save}
-                disabled={disabled}
-                onClick={props.onSave}
-            >
-                {props.saving ? "Saving…" : "Save & next applicant"}
-            </button>
-        </div>
+                <button
+                    type="button"
+                    className={styles.save}
+                    disabled={disabled}
+                    onClick={props.onSave}
+                >
+                    {props.saving ? "Saving…" : "Save & next applicant"}
+                </button>
+            </div>
+        </>
     )
 }
 

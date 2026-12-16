@@ -8,6 +8,7 @@ import {
 } from "@/util/review-decision"
 import {
     hasFourPlusHackathons,
+    isScoredReview,
     NO_BOOSTERS,
     formatHumanTotal,
     readRubric,
@@ -293,15 +294,17 @@ export function ReviewPage() {
 
     const reg = data.registration
     const portfolio = externalUrl(reg.portfolioLink)
-    const myLegacyScore = readRubric(
-        data.details.reviews.find((r) => r.reviewerId === data.myId),
-    ).score
+    const myReview = data.details.reviews.find(
+        (r) => r.reviewerId === data.myId,
+    )
+    const myLegacyScore = readRubric(myReview).score
     const fullName = [reg.firstName, reg.lastName].filter(Boolean).join(" ")
     const referral = referralLines(data.details.referral)
     const names = new Map(data.staff.map((u) => [u.userId, u.name]))
     const reviewers = reviewerRows(data.reviewers, names, data.myId)
     const assigned = new Set(reviewers.map((r) => r.reviewerId))
     const isAdmin = hasAdminAccess(data.myRoles)
+    const showAi = isAdmin && isScoredReview(myReview)
     const addable = isAdmin
         ? assignableReviewers(data.staff, assigned, data.myId)
         : []
@@ -470,27 +473,6 @@ export function ReviewPage() {
                 </section>
 
                 <aside className={styles.side}>
-                    <ScoreCard
-                        aiScore={isAdmin ? data.details.aiScore : null}
-                        aiReasons={data.details.aiReasons}
-                        aiGradedAt={data.details.aiGradedAt}
-                        technical={technical}
-                        passion={passion}
-                        boosters={boosters}
-                        fourPlusHackathons={hasFourPlusHackathons(
-                            reg.hackathonsParticipated,
-                        )}
-                        autoReferralReason={autoReferralReason(
-                            data.details.referral,
-                        )}
-                        legacyScore={myLegacyScore}
-                        disabled={saving}
-                        onTechnical={setTechnical}
-                        onPassion={setPassion}
-                        onBooster={(key, on) =>
-                            setBoosters((prev) => ({ ...prev, [key]: on }))
-                        }
-                    />
                     <DecisionCard
                         tag={tag}
                         reimbursement={reimbursement}
@@ -512,7 +494,29 @@ export function ReviewPage() {
                         }
                         onNotes={setNotes}
                         onSave={onSave}
-                    />
+                    >
+                        <ScoreCard
+                            aiScore={showAi ? data.details.aiScore : null}
+                            aiReasons={showAi ? data.details.aiReasons : []}
+                            aiGradedAt={showAi ? data.details.aiGradedAt : null}
+                            technical={technical}
+                            passion={passion}
+                            boosters={boosters}
+                            fourPlusHackathons={hasFourPlusHackathons(
+                                reg.hackathonsParticipated,
+                            )}
+                            autoReferralReason={autoReferralReason(
+                                data.details.referral,
+                            )}
+                            legacyScore={myLegacyScore}
+                            disabled={saving}
+                            onTechnical={setTechnical}
+                            onPassion={setPassion}
+                            onBooster={(key, on) =>
+                                setBoosters((prev) => ({ ...prev, [key]: on }))
+                            }
+                        />
+                    </DecisionCard>
                     {saveError ? (
                         <p className={styles.error} role="alert">
                             {saveError}
