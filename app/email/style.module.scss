@@ -28,7 +28,7 @@
             margin-bottom: 4px;
         }
 
-        input {
+        input[type="text"] {
             @include form-field;
             margin: 0;
         }
@@ -53,6 +53,21 @@
 
     .tagPicker {
         margin-bottom: 8px;
+    }
+
+    .tagPicker .decisionOption {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 12px;
+        font-size: 14px;
+
+        input {
+            width: 16px;
+            height: 16px;
+            margin: 0;
+            accent-color: $accent;
+        }
     }
 
     .tagChips {
