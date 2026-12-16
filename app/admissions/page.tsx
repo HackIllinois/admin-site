@@ -45,6 +45,7 @@ import { hasAdminAccess } from "@/util/staff-access"
 import {
     bulkAssign,
     bulkAssignSummary,
+    bulkReviewerOptions,
     setPageSelection,
     withAssignedReviewer,
 } from "@/util/bulk-assign"
@@ -172,7 +173,6 @@ async function loadAssignContext() {
     try {
         const me = await AuthService.getAuthRoles()
         if (!me.data || !hasAdminAccess(me.data.roles)) return null
-        // Reviewers must have the STAFF role, or adonix refuses them
         const staff = await AuthService.getAuthRolesListInfoByRole({
             path: { role: "STAFF" },
         })
@@ -409,12 +409,14 @@ export default function Admissions() {
     ].filter(Boolean).length
 
     const canAssign = assignContext !== null
-    // Staff other than you, as on the review page
     const assignees = useMemo(
         () =>
-            (assignContext?.reviewers ?? [])
-                .filter((a) => a.userId !== assignContext?.myId)
-                .sort((a, b) => a.name.localeCompare(b.name)),
+            assignContext
+                ? bulkReviewerOptions(
+                      assignContext.reviewers,
+                      assignContext.myId,
+                  )
+                : [],
         [assignContext],
     )
     const assignable = useMemo(
@@ -493,7 +495,12 @@ export default function Admissions() {
         // Failures stay selected so they can be retried
         setSelected(new Set(result.failed))
         setAssigning(false)
-        setAssignMessage(bulkAssignSummary(result, reviewer.name))
+        setAssignMessage(
+            bulkAssignSummary(
+                result,
+                reviewer.userId === assignContext?.myId ? "you" : reviewer.name,
+            ),
+        )
     }
 
     const goToPage = (next: number) => {

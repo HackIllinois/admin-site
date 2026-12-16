@@ -25,8 +25,7 @@ export function reviewerRows(
     }))
 }
 
-// Staff who can be added as a reviewer: adonix only accepts STAFF reviewers
-// (PR #423). Leaves out you and anyone already assigned.
+// The review page has a separate button for self-assignment.
 export function assignableReviewers(
     staff: UserInfo[],
     assignedIds: ReadonlySet<string>,
