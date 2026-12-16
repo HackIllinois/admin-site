@@ -472,27 +472,6 @@ export function ReviewPage() {
                 </section>
 
                 <aside className={styles.side}>
-                    <ScoreCard
-                        aiScore={showAi ? data.details.aiScore : null}
-                        aiReasons={showAi ? data.details.aiReasons : []}
-                        aiGradedAt={showAi ? data.details.aiGradedAt : null}
-                        technical={technical}
-                        passion={passion}
-                        boosters={boosters}
-                        fourPlusHackathons={hasFourPlusHackathons(
-                            reg.hackathonsParticipated,
-                        )}
-                        autoReferralReason={autoReferralReason(
-                            data.details.referral,
-                        )}
-                        legacyScore={myLegacyScore}
-                        disabled={saving}
-                        onTechnical={setTechnical}
-                        onPassion={setPassion}
-                        onBooster={(key, on) =>
-                            setBoosters((prev) => ({ ...prev, [key]: on }))
-                        }
-                    />
                     <DecisionCard
                         tag={tag}
                         reimbursement={reimbursement}
@@ -513,7 +492,29 @@ export function ReviewPage() {
                         }
                         onNotes={setNotes}
                         onSave={onSave}
-                    />
+                    >
+                        <ScoreCard
+                            aiScore={showAi ? data.details.aiScore : null}
+                            aiReasons={showAi ? data.details.aiReasons : []}
+                            aiGradedAt={showAi ? data.details.aiGradedAt : null}
+                            technical={technical}
+                            passion={passion}
+                            boosters={boosters}
+                            fourPlusHackathons={hasFourPlusHackathons(
+                                reg.hackathonsParticipated,
+                            )}
+                            autoReferralReason={autoReferralReason(
+                                data.details.referral,
+                            )}
+                            legacyScore={myLegacyScore}
+                            disabled={saving}
+                            onTechnical={setTechnical}
+                            onPassion={setPassion}
+                            onBooster={(key, on) =>
+                                setBoosters((prev) => ({ ...prev, [key]: on }))
+                            }
+                        />
+                    </DecisionCard>
                     {saveError ? (
                         <p className={styles.error} role="alert">
                             {saveError}
