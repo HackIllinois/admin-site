@@ -28,6 +28,7 @@ export type ReviewData = {
     tag: ApplicantTag
     lock: Applicant["decisionLock"] | { state: "unknown" }
     reimbursement?: number
+    reimbursementCap: Applicant["reimbursementCap"]
     track: ApplicantTrack | null
     reviewers: Applicant["reviewers"]
     reviewerScores: Map<string, number>
@@ -111,6 +112,7 @@ export async function loadReview(id: string): Promise<ReviewData> {
             (decision?.emailSent && !row.decisionLock)
                 ? { state: "unknown" }
                 : row.decisionLock,
+        reimbursementCap: row?.reimbursementCap,
         reimbursement:
             row?.tag === "ADMITTED_REIMBURSED"
                 ? decision?.reimbursementValue

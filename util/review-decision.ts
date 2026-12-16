@@ -11,12 +11,27 @@ export function tagRequest(
         : { tag }
 }
 
-// Positive dollar amount, or null when the text is not one.
-export function parseReimbursement(text: string): number | null {
+type TravelCap = number | null | undefined
+
+// Switching tags must not replace a saved amount or an admin's edit.
+export function suggestedReimbursement(
+    current: string,
+    requested: boolean | undefined,
+    cap: TravelCap,
+): string {
+    return !current && requested && cap != null ? String(cap) : current
+}
+
+export function parseReimbursement(
+    text: string,
+    cap: TravelCap,
+): number | null {
     const trimmed = text.trim()
     if (trimmed === "") return null
     const value = Number(trimmed)
-    return Number.isFinite(value) && value > 0 ? value : null
+    return cap != null && Number.isFinite(value) && value > 0 && value <= cap
+        ? value
+        : null
 }
 
 // The backend refuses to remove a reviewer who has scored, on either scale
