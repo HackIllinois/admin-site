@@ -3,7 +3,15 @@ import { localPreviewEnabled } from "@/util/local-preview"
 import { NextRequest, NextResponse } from "next/server"
 
 export async function middleware(request: NextRequest) {
-    if (localPreviewEnabled()) return NextResponse.next()
+    if (localPreviewEnabled()) {
+        // The local preview uses a staff account and sample data. Email tools use live lists.
+        return requiresAdmin(request.nextUrl.pathname)
+            ? new NextResponse(
+                  "Email tools are unavailable in the staff preview.",
+                  { status: 403 },
+              )
+            : NextResponse.next()
+    }
 
     const access = await staffAccess(
         request.cookies.get("jwt")?.value,
