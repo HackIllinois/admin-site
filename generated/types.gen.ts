@@ -522,6 +522,16 @@ export type DecisionCorrectionRequest = {
     review?: ApplicationReviewRequest;
 };
 
+export type DecisionEmailPreview = {
+    count: number;
+    invalidCount: number;
+    version: string;
+};
+
+export type DecisionEmailTags = {
+    tags: Array<ApplicantTag>;
+};
+
 export type DecisionStatistic = {
     accepted: number;
     rejected: number;
@@ -1428,6 +1438,12 @@ export type SeededUser = {
     jwt: string;
 };
 
+export type SendDecisionEmail = DecisionEmailTags & {
+    version: string;
+    subject: string;
+    body: string;
+};
+
 export type Shifts = {
     shifts: Array<Event>;
 };
@@ -1816,6 +1832,69 @@ export type PutAdmissionApplicantsByIdTagResponses = {
 };
 
 export type PutAdmissionApplicantsByIdTagResponse = PutAdmissionApplicantsByIdTagResponses[keyof PutAdmissionApplicantsByIdTagResponses];
+
+export type PostAdmissionDecisionEmailData = {
+    body?: SendDecisionEmail;
+    path?: never;
+    query?: never;
+    url: '/admission/decision-email/';
+};
+
+export type PostAdmissionDecisionEmailErrors = {
+    /**
+     * The residence has no matching Travel cap or the amount is outside the allowed range
+     */
+    400: {
+        error: 'InvalidReimbursement';
+        message: "Check the applicant's residence and enter an amount within the published Travel cap.";
+    };
+    /**
+     * Recipient list changed or is empty
+     */
+    409: {
+        error: 'DecisionAudienceChanged';
+        message: 'The decision recipients changed or there are no unsent decisions. Check the list and confirm again.';
+    };
+};
+
+export type PostAdmissionDecisionEmailError = PostAdmissionDecisionEmailErrors[keyof PostAdmissionDecisionEmailErrors];
+
+export type PostAdmissionDecisionEmailResponses = {
+    /**
+     * Delivery results by email address
+     */
+    200: MailBulkSendResult;
+};
+
+export type PostAdmissionDecisionEmailResponse = PostAdmissionDecisionEmailResponses[keyof PostAdmissionDecisionEmailResponses];
+
+export type PostAdmissionDecisionEmailPreviewData = {
+    body?: DecisionEmailTags;
+    path?: never;
+    query?: never;
+    url: '/admission/decision-email/preview/';
+};
+
+export type PostAdmissionDecisionEmailPreviewErrors = {
+    /**
+     * The residence has no matching Travel cap or the amount is outside the allowed range
+     */
+    400: {
+        error: 'InvalidReimbursement';
+        message: "Check the applicant's residence and enter an amount within the published Travel cap.";
+    };
+};
+
+export type PostAdmissionDecisionEmailPreviewError = PostAdmissionDecisionEmailPreviewErrors[keyof PostAdmissionDecisionEmailPreviewErrors];
+
+export type PostAdmissionDecisionEmailPreviewResponses = {
+    /**
+     * Number of distinct addresses and the list version to confirm
+     */
+    200: DecisionEmailPreview;
+};
+
+export type PostAdmissionDecisionEmailPreviewResponse = PostAdmissionDecisionEmailPreviewResponses[keyof PostAdmissionDecisionEmailPreviewResponses];
 
 export type GetAdmissionNotsentData = {
     body?: never;

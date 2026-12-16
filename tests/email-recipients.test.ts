@@ -10,6 +10,7 @@ import {
     groupConfirmation,
     newsletterGroupValue,
     sendEmailToGroup,
+    sendDecisionEmail,
     splitValidEmails,
     ADMIN_ONLY_SEND_MESSAGE,
     tagGroupValue,
@@ -26,6 +27,8 @@ let tagEmails: Record<string, string[]> = {}
 let newsletterStatus = 200
 let sendResult: MailBulkSendResult = success
 let sendStatus = 200
+let decisionCount = 2
+const version = "a".repeat(64)
 
 beforeEach(() => {
     requests = []
@@ -34,6 +37,7 @@ beforeEach(() => {
     newsletterStatus = 200
     sendResult = success
     sendStatus = 200
+    decisionCount = 2
     globalThis.alert = () => {}
     client.setConfig({
         baseUrl: "https://email-test.invalid",
@@ -62,6 +66,16 @@ beforeEach(() => {
                       )
             }
             assert.equal(request.method, "POST")
+            if (
+                new URL(request.url).pathname ===
+                "/admission/decision-email/preview/"
+            ) {
+                return Response.json({
+                    count: decisionCount,
+                    invalidCount: 1,
+                    version,
+                })
+            }
             return sendStatus === 200
                 ? Response.json(sendResult)
                 : Response.json(
@@ -388,5 +402,65 @@ test("a 403 from the tag send gives the admin-only message without an alert", as
     assert.equal(
         ADMIN_ONLY_SEND_MESSAGE,
         "Only admins can send email. Ask an admin to send this list.",
+    )
+})
+
+test("decision email confirms the unsent count and sends the exact preview version", async () => {
+    const tags = ["ADMITTED", "ADMITTED_REIMBURSED"] as const
+    const result = await sendDecisionEmail([...tags], message, (group) => {
+        assert.equal(requests.length, 1)
+        const text = groupConfirmation(group)
+        assert.match(text, /decision email to 2 recipients/i)
+        assert.match(text, /Admitted, Admitted \+ reimb\./)
+        assert.match(text, /lock/i)
+        assert.match(text, /1 invalid address/i)
+        return true
+    })
+    assert.deepEqual(result, success)
+    assert.deepEqual(
+        requests.map((req) => new URL(req.url).pathname),
+        ["/admission/decision-email/preview/", "/admission/decision-email/"],
+    )
+    assert.deepEqual(await requests[0].json(), { tags })
+    assert.deepEqual(await requests[1].json(), { ...message, tags, version })
+})
+
+test("canceling a decision leaves only the preview request", async () => {
+    assert.equal(
+        await sendDecisionEmail(["WAITLISTED"], message, () => false),
+        null,
+    )
+    assert.equal(requests.length, 1)
+    assert.equal(
+        new URL(requests[0].url).pathname,
+        "/admission/decision-email/preview/",
+    )
+})
+
+test("a decision requires final tags and at least one unsent recipient", async () => {
+    const neverConfirm = () => assert.fail("should not confirm")
+    await assert.rejects(
+        sendDecisionEmail([], message, neverConfirm),
+        /decision tag/i,
+    )
+    await assert.rejects(
+        sendDecisionEmail(["IN_REVIEW", "ADMITTED"], message, neverConfirm),
+        /decision tag/i,
+    )
+    assert.equal(requests.length, 0)
+    decisionCount = 0
+    await assert.rejects(
+        sendDecisionEmail(["REJECTED"], message, neverConfirm),
+        /no unsent.*1 invalid address/i,
+    )
+    assert.equal(requests.length, 1)
+})
+
+test("an outdated decision preview never falls back to a regular send", async () => {
+    sendStatus = 409
+    await assert.rejects(sendDecisionEmail(["ADMITTED"], message, () => true))
+    assert.deepEqual(
+        requests.map((req) => new URL(req.url).pathname),
+        ["/admission/decision-email/preview/", "/admission/decision-email/"],
     )
 })

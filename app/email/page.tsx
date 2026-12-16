@@ -9,7 +9,7 @@ import {
     NewsletterSubscription,
 } from "@/generated"
 import { handleError, useRoles } from "@/util/api-client"
-import { hasStaffAccess } from "@/util/staff-access"
+import { hasAdminAccess } from "@/util/staff-access"
 import { renderEmailBody, renderEmailPreview } from "@/util/email-template"
 import styles from "./style.module.scss"
 import ImagePicker from "./ImagePicker"
@@ -24,6 +24,8 @@ import {
     groupConfirmation,
     newsletterGroupValue,
     newsletterRecipients,
+    type PreparedGroup,
+    sendDecisionEmail,
     sendEmailToGroup,
     tagGroupValue,
 } from "@/util/email-recipients"
@@ -40,7 +42,8 @@ type SendState =
     | { status: "error"; message: string }
 
 export default function Email() {
-    const canAccessAdmissions = hasStaffAccess(useRoles())
+    const canAccessAdmissions = hasAdminAccess(useRoles())
+    const [decisionEmail, setDecisionEmail] = useState(false)
     const [subject, setSubject] = useState("")
     const [body, setBody] = useState("")
     const [assetBaseUrl, setAssetBaseUrl] = useState("")
@@ -71,6 +74,7 @@ export default function Email() {
     const registrationSelected = recipientGroup === DEFAULT_EMAIL_GROUP
     const tagsSelected =
         canAccessAdmissions && recipientGroup === ADMISSION_TAGS_GROUP
+    const sendingDecision = tagsSelected && decisionEmail
     const newsletterSelected = !registrationSelected && !tagsSelected
     const selectedNewsletter = newsletters.find(
         (newsletter) =>
@@ -82,7 +86,7 @@ export default function Email() {
     const groupLabel = registrationSelected
         ? DEFAULT_EMAIL_GROUP
         : tagsSelected
-          ? `Admission tags (${selectedTags.length})`
+          ? `${sendingDecision ? "Decision" : "Admission"} tags (${selectedTags.length})`
           : `Newsletter: ${selectedNewsletter?.newsletterId ?? "unavailable"}`
     const recipientCount = selectedNewsletter
         ? newsletterRecipients(selectedNewsletter.subscribers).length
@@ -266,16 +270,22 @@ export default function Email() {
         setSendState({ status: "preparing-group" })
         setSkipped([])
         try {
-            const data = await sendEmailToGroup(
-                tagsSelected ? tagGroupValue(selectedTags) : recipientGroup,
-                { subject, body: email.body },
-                (group) => {
-                    setSkipped(group.kind === "tags" ? group.invalid : [])
-                    if (!window.confirm(groupConfirmation(group))) return false
-                    setSendState({ status: "sending-group" })
-                    return true
-                },
-            )
+            const message = { subject, body: email.body }
+            const confirmGroup = (group: PreparedGroup) => {
+                if (group.kind === "tags") setSkipped(group.invalid)
+                if (!window.confirm(groupConfirmation(group))) return false
+                setSendState({ status: "sending-group" })
+                return true
+            }
+            const data = sendingDecision
+                ? await sendDecisionEmail(selectedTags, message, confirmGroup)
+                : await sendEmailToGroup(
+                      tagsSelected
+                          ? tagGroupValue(selectedTags)
+                          : recipientGroup,
+                      message,
+                      confirmGroup,
+                  )
             if (!data) {
                 setSendState({ status: "sent-self" })
                 return
@@ -337,6 +347,7 @@ export default function Email() {
                         aria-describedby="email-recipient-hint"
                         onChange={(event) => {
                             setRecipientGroup(event.target.value)
+                            setDecisionEmail(false)
                             setSkipped([])
                             setSendState({ status: "editing" })
                             setSendResult(null)
@@ -403,7 +414,11 @@ export default function Email() {
                                         key={tag}
                                         type="button"
                                         aria-pressed={on}
-                                        disabled={locked}
+                                        disabled={
+                                            locked ||
+                                            (sendingDecision &&
+                                                tag === "IN_REVIEW")
+                                        }
                                         className={`${styles.tagChip} ${on ? styles.tagChipOn : ""}`}
                                         onClick={() => toggleTag(tag)}
                                     >
@@ -421,10 +436,33 @@ export default function Email() {
                                 )
                             })}
                         </div>
-                        <p className={styles.tagTotal}>
-                            Sends to <strong>{tagTotal}</strong> people, one
-                            email each.
+                        <label className={styles.decisionOption}>
+                            <input
+                                type="checkbox"
+                                checked={decisionEmail}
+                                disabled={
+                                    locked || selectedTags.includes("IN_REVIEW")
+                                }
+                                aria-describedby="decision-hint"
+                                onChange={(event) =>
+                                    setDecisionEmail(event.target.checked)
+                                }
+                            />
+                            This is a decision email
+                        </label>
+                        <p className={styles.editorHint} id="decision-hint">
+                            {selectedTags.includes("IN_REVIEW")
+                                ? "Remove In review to send a decision."
+                                : sendingDecision
+                                  ? "You’ll confirm how many people still need a decision. Each successful send locks the application. Sending a test to yourself never locks applications."
+                                  : "Leave unchecked for reminders. Reminders do not change application locks."}
                         </p>
+                        {!sendingDecision && (
+                            <p className={styles.tagTotal}>
+                                Sends to <strong>{tagTotal}</strong> people, one
+                                email each.
+                            </p>
+                        )}
                         {selectedTags.length === 0 && (
                             <p className={styles.editorHint}>
                                 Select at least one tag.
@@ -641,6 +679,17 @@ export default function Email() {
                                     — {sendResult.successCount} succeeded,{" "}
                                     {sendResult.failedCount} failed
                                 </span>
+                                {sendingDecision && (
+                                    <p
+                                        className={styles.editorHint}
+                                        role="status"
+                                    >
+                                        Only successful sends locked
+                                        applications.
+                                        {sendResult.failedCount > 0 &&
+                                            " To retry, select Edit and send another test. The next decision email skips previous successes."}
+                                    </p>
+                                )}
                                 {sendResult.errors.length > 0 && (
                                     <ul className={styles.errorList}>
                                         {sendResult.errors.map((err, i) => (
