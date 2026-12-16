@@ -17,6 +17,7 @@ import {
 } from "@/util/applicant-tracks"
 import {
     applicantPage,
+    canAssignApplicant,
     computeStats,
     filterApplicants,
     highlightParts,
@@ -416,11 +417,15 @@ export default function Admissions() {
                 .sort((a, b) => a.name.localeCompare(b.name)),
         [assignContext],
     )
-    const selectedMatches = useMemo(
-        () => matches.filter((r) => selected.has(r.userId)),
-        [matches, selected],
+    const assignable = useMemo(
+        () => matches.filter(canAssignApplicant),
+        [matches],
     )
-    const pageIds = pageRows.map((r) => r.userId)
+    const selectedMatches = useMemo(
+        () => assignable.filter((r) => selected.has(r.userId)),
+        [assignable, selected],
+    )
+    const pageIds = pageRows.filter(canAssignApplicant).map((r) => r.userId)
     const pageCount = pageIds.filter((id) => selected.has(id)).length
     const pageSelected = pageIds.length > 0 && pageCount === pageIds.length
 
@@ -762,7 +767,7 @@ export default function Admissions() {
                                 {selectedMatches.length} selected
                             </span>
                             {pageSelected &&
-                                selectedMatches.length < matches.length && (
+                                selectedMatches.length < assignable.length && (
                                     <button
                                         type="button"
                                         className={styles.clearButton}
@@ -772,14 +777,14 @@ export default function Admissions() {
                                             setAssignMessage(null)
                                             setSelected(
                                                 new Set(
-                                                    matches.map(
+                                                    assignable.map(
                                                         (r) => r.userId,
                                                     ),
                                                 ),
                                             )
                                         }}
                                     >
-                                        Select all {matches.length} matching
+                                        Select all {assignable.length} matching
                                         applications
                                     </button>
                                 )}
@@ -931,6 +936,16 @@ export default function Admissions() {
                                                     text={r.name}
                                                     query={query}
                                                 />
+                                                {!canAssignApplicant(r) && (
+                                                    <span
+                                                        className={
+                                                            styles.referred
+                                                        }
+                                                        title="A decision email is in progress or has already been sent"
+                                                    >
+                                                        Locked
+                                                    </span>
+                                                )}
                                                 {referralLines(r.referral)
                                                     .length > 0 && (
                                                     <span
@@ -1056,7 +1071,10 @@ export default function Admissions() {
                                                     type="checkbox"
                                                     aria-label={`Select ${r.name}`}
                                                     checked={isSelected}
-                                                    disabled={assigning}
+                                                    disabled={
+                                                        assigning ||
+                                                        !canAssignApplicant(r)
+                                                    }
                                                     onChange={(event) =>
                                                         toggleRow(
                                                             r.userId,
