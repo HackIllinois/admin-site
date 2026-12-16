@@ -34,13 +34,15 @@ export function initials(name: string): string {
     return letters || "?"
 }
 
-// The loaded decision is only overwritten when the staff member changed it.
-// An amount typed for "Admitted + reimb." also counts as a change.
+// Keep the stored decision when an admin changes only their review.
 export function shouldSendDecision(
     initial: ApplicantTag,
     selected: ApplicantTag,
     reimbursementText: string,
+    originalAmount?: number,
 ): boolean {
     if (selected !== initial) return true
-    return selected === "ADMITTED_REIMBURSED" && reimbursementText.trim() !== ""
+    if (selected !== "ADMITTED_REIMBURSED") return false
+    if (!reimbursementText.trim()) return originalAmount !== undefined
+    return Number(reimbursementText) !== originalAmount
 }

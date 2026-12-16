@@ -5,6 +5,7 @@ import {
     ResumeService,
     type Applicant,
     type ApplicantTag,
+    type DecisionCorrectionRequest,
     type ApplicantsReviewerAssignRequest,
     type ApplicationReviewDetails,
     type RegistrationApplicationDraft,
@@ -25,6 +26,8 @@ export type ReviewData = {
     // Average total across reviewers who scored with boosters
     humanTotal: number | null
     tag: ApplicantTag
+    lock: Applicant["decisionLock"] | { state: "unknown" }
+    reimbursement?: number
     track: ApplicantTrack | null
     reviewers: Applicant["reviewers"]
     reviewerScores: Map<string, number>
@@ -102,6 +105,16 @@ export async function loadReview(id: string): Promise<ReviewData> {
         details: reviewDetails,
         humanTotal: reviewDetails.humanTotal,
         tag: row?.tag ?? "IN_REVIEW",
+        lock:
+            !row ||
+            decision === null ||
+            (decision?.emailSent && !row.decisionLock)
+                ? { state: "unknown" }
+                : row.decisionLock,
+        reimbursement:
+            row?.tag === "ADMITTED_REIMBURSED"
+                ? decision?.reimbursementValue
+                : undefined,
         track: applicantTrack(reg, decision),
         // Pending (unscored) reviewers appear here, not in the review details.
         reviewers: row?.reviewers ?? [],
@@ -161,6 +174,18 @@ export async function submitRubric(id: string, request: RubricReviewRequest) {
         await AdmissionService.putAdmissionReviewById({
             path: { id },
             body: request,
+        }),
+    )
+}
+
+export async function submitCorrection(
+    id: string,
+    body: DecisionCorrectionRequest,
+) {
+    unwrap(
+        await AdmissionService.putAdmissionApplicantsByIdCorrection({
+            path: { id },
+            body,
         }),
     )
 }
