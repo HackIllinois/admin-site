@@ -35,6 +35,8 @@ export type BoosterFilter =
     | "referral"
 
 export type ApplicantListRow = Applicant & {
+    // Older API versions only provide the score itself.
+    aiGraded?: boolean
     // null when the applicant's registration could not be loaded
     track?: ApplicantTrack | null
     // null when the applicant's registration could not be loaded
@@ -82,7 +84,7 @@ export type TagCounts = Record<TagFilter, number>
 export function computeStats(rows: ApplicantListRow[]): ListStats {
     return {
         total: rows.length,
-        aiGraded: rows.filter((r) => r.aiScore !== null).length,
+        aiGraded: rows.filter((r) => r.aiGraded ?? r.aiScore != null).length,
         // Rubric reviews have no single score, so check either kind
         checked: rows.filter((r) => r.reviewers.some((v) => isScoredReview(v)))
             .length,
@@ -343,6 +345,11 @@ export function reviewerNames(row: Applicant): string {
     return row.reviewers.map((v) => v.name ?? v.reviewerId).join(", ")
 }
 
-export function aiScoreText(row: Applicant): string {
-    return row.aiScore == null ? "" : String(row.aiScore)
+export function aiScoreText(
+    row: Applicant,
+    adminId: string | undefined,
+): string {
+    if (!adminId || row.aiScore == null) return ""
+    const ownReview = row.reviewers.find((r) => r.reviewerId === adminId)
+    return isScoredReview(ownReview) ? String(row.aiScore) : ""
 }

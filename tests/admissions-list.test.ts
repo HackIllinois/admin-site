@@ -285,11 +285,28 @@ test("schoolOptions lists unique non-empty schools alphabetically", () => {
     )
 })
 
-test("aiScoreText keeps stored AI scores and leaves missing scores blank", () => {
-    assert.equal(aiScoreText(row({ aiScore: 4 })), "4")
-    assert.equal(aiScoreText(row({ aiScore: 0 })), "0")
-    assert.equal(aiScoreText(row({ aiScore: null })), "")
-    assert.equal(aiScoreText(row({ aiScore: null, aiGradeFailed: true })), "")
+test("AI scores wait for the signed-in admin's saved assessment", () => {
+    const mine = review({ reviewerId: "me", name: null, score: null })
+    const other = review({ reviewerId: "other", name: null, score: 5 })
+    const applicant = row({ aiScore: 4, reviewers: [other, mine] })
+    assert.equal(aiScoreText(applicant, "me"), "")
+    assert.equal(aiScoreText(applicant, undefined), "")
+    assert.equal(aiScoreText(applicant, "other"), "4")
+
+    mine.technical = 3
+    assert.equal(aiScoreText(applicant, "me"), "")
+    mine.passion = 2
+    assert.equal(aiScoreText(applicant, "me"), "4")
+    applicant.aiScore = null
+    assert.equal(aiScoreText(applicant, "me"), "")
+    applicant.aiGradeFailed = true
+    assert.equal(aiScoreText(applicant, "me"), "")
+})
+
+test("the AI graded count includes grades that are still hidden", () => {
+    const hidden = row({ aiScore: null, aiGraded: true })
+    const pending = row({ aiScore: null, aiGraded: false })
+    assert.equal(computeStats([hidden, pending]).aiGraded, 1)
 })
 
 test("reviewerNames shows names, with the id when the name is unknown", () => {

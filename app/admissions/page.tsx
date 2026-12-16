@@ -984,7 +984,10 @@ export default function Admissions() {
                                                 className={styles.score}
                                                 role="cell"
                                             >
-                                                {aiScoreText(r)}
+                                                {aiScoreText(
+                                                    r,
+                                                    assignContext?.myId,
+                                                )}
                                             </span>
                                         )}
                                         <span role="cell">
