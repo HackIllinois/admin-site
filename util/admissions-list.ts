@@ -250,6 +250,22 @@ export function filterApplicants<T extends ApplicantListRow>(
     return ranked.map((x) => x.row)
 }
 
+const PAGE_SIZE = 50
+
+// Page numbers and the first displayed row start at one. Assigning a reviewer
+// can remove rows from the current filter, including the entire last page.
+export function applicantPage<T>(matches: readonly T[], requested: number) {
+    const totalPages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE))
+    const page = Math.min(totalPages, Math.max(1, requested))
+    const start = (page - 1) * PAGE_SIZE
+    return {
+        rows: matches.slice(start, start + PAGE_SIZE),
+        page,
+        totalPages,
+        first: matches.length ? start + 1 : 0,
+    }
+}
+
 export function schoolOptions(
     rows: Applicant[],
 ): { value: string; label: string }[] {

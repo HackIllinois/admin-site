@@ -147,6 +147,9 @@
 }
 
 .filterPanel {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
     background: $surface;
     border: 1px solid $border;
     border-radius: $radius-card;
@@ -306,15 +309,35 @@
 }
 
 .filterFooter {
+    flex-wrap: wrap;
+    scroll-margin-top: 8px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     min-height: 44px;
-    padding: 0 16px;
+    padding: 6px 16px;
     border-top: 1px solid $border;
     background: $row-hover-bg;
     border-radius: 0 0 $radius-card $radius-card;
+}
+
+.pagination {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+
+    .secondaryButton {
+        height: 34px;
+        padding: 0 10px;
+    }
+}
+
+.card > .pagination {
+    padding: 10px 16px;
+    border-top: 1px solid $border;
 }
 
 .resultCount {
