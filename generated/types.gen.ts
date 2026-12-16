@@ -81,6 +81,10 @@ export type Applicant = {
      */
     aiGradeFailed: boolean;
     tag: ApplicantTag;
+    /**
+     * Admin only. Published Travel cap from residence, or null if the location needs review.
+     */
+    reimbursementCap?: number | null;
     decisionLock?: {
         state: 'sending' | 'sent';
         version: number;
@@ -1734,6 +1738,13 @@ export type PutAdmissionApplicantsByIdCorrectionData = {
 
 export type PutAdmissionApplicantsByIdCorrectionErrors = {
     /**
+     * The residence has no matching Travel cap or the amount is outside the allowed range
+     */
+    400: {
+        error: 'InvalidReimbursement';
+        message: "Check the applicant's residence and enter an amount within the published Travel cap.";
+    };
+    /**
      * Application missing
      */
     404: {
@@ -1772,6 +1783,13 @@ export type PutAdmissionApplicantsByIdTagData = {
 };
 
 export type PutAdmissionApplicantsByIdTagErrors = {
+    /**
+     * The residence has no matching Travel cap or the amount is outside the allowed range
+     */
+    400: {
+        error: 'InvalidReimbursement';
+        message: "Check the applicant's residence and enter an amount within the published Travel cap.";
+    };
     /**
      * Couldn't find the application
      */
@@ -2148,6 +2166,13 @@ export type PutAdmissionUpdateData = {
 };
 
 export type PutAdmissionUpdateErrors = {
+    /**
+     * The residence has no matching Travel cap or the amount is outside the allowed range
+     */
+    400: {
+        error: 'InvalidReimbursement';
+        message: "Check the applicant's residence and enter an amount within the published Travel cap.";
+    };
     /**
      * A applicant's application was not found
      */

@@ -113,7 +113,7 @@ export class AdmissionService {
      * Sets the admission tag of the specified applicant without sending an email
      * **Required role: ADMIN**
      *
-     * Creates or updates the applicant's admission decision to match the tag. ADMITTED_REIMBURSED needs a reimbursementValue greater than 0, other tags ignore it. A decision email locks the application. Changes then require an admin correction.
+     * Creates or updates the applicant's admission decision to match the tag. ADMITTED_REIMBURSED needs a positive reimbursementValue within the Travel cap. Other tags ignore it. A decision email locks the application. Changes then require an admin correction.
      */
     public static putAdmissionApplicantsByIdTag<ThrowOnError extends boolean = false>(options: Options<PutAdmissionApplicantsByIdTagData, ThrowOnError>) {
         return (options.client ?? _heyApiClient).put<PutAdmissionApplicantsByIdTagResponse, PutAdmissionApplicantsByIdTagError, ThrowOnError>({

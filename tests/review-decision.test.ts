@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
     initials,
+    suggestedReimbursement,
     parseReimbursement,
     tagRequest,
     canRemoveReviewer,
@@ -21,17 +22,17 @@ test("tagRequest sends the amount with ADMITTED_REIMBURSED", () => {
     })
 })
 
-test("parseReimbursement accepts positive whole dollar amounts", () => {
-    assert.equal(parseReimbursement("150"), 150)
-    assert.equal(parseReimbursement(" 75 "), 75)
-    assert.equal(parseReimbursement("12.5"), 12.5)
+test("parseReimbursement accepts positive dollar amounts within the cap", () => {
+    assert.equal(parseReimbursement("150", 150), 150)
+    assert.equal(parseReimbursement(" 75 ", 150), 75)
+    assert.equal(parseReimbursement("12.5", 150), 12.5)
 })
 
 test("parseReimbursement rejects empty, zero, negative and non-numbers", () => {
-    assert.equal(parseReimbursement(""), null)
-    assert.equal(parseReimbursement("0"), null)
-    assert.equal(parseReimbursement("-5"), null)
-    assert.equal(parseReimbursement("abc"), null)
+    assert.equal(parseReimbursement("", 150), null)
+    assert.equal(parseReimbursement("0", 150), null)
+    assert.equal(parseReimbursement("-5", 150), null)
+    assert.equal(parseReimbursement("abc", 150), null)
 })
 
 test("canRemoveReviewer only allows reviewers who have not scored", () => {
@@ -66,4 +67,21 @@ test("a correction only sends reimbursement if the stored amount changed", () =>
     assert.equal(shouldSendDecision(tag, tag, "70", 80), true)
     assert.equal(shouldSendDecision(tag, tag, "", 80), true)
     assert.equal(shouldSendDecision(tag, tag, "0", 0), false)
+})
+
+test("suggests the published cap only when requested and the field is empty", () => {
+    assert.equal(suggestedReimbursement("", true, 250), "250")
+    assert.equal(suggestedReimbursement("", false, 250), "")
+    assert.equal(suggestedReimbursement("", true, null), "")
+    assert.equal(suggestedReimbursement("", true, undefined), "")
+    assert.equal(suggestedReimbursement("75", true, 250), "75")
+    assert.equal(suggestedReimbursement("400", true, 250), "400")
+})
+
+test("requires a verified cap and rejects amounts above it", () => {
+    assert.equal(parseReimbursement("101", 100), null)
+    assert.equal(parseReimbursement("100", 100), 100)
+    assert.equal(parseReimbursement("98.50", 100), 98.5)
+    assert.equal(parseReimbursement("50", null), null)
+    assert.equal(parseReimbursement("50", undefined), null)
 })
