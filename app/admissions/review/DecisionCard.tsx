@@ -10,6 +10,7 @@ type Props = {
     tag: ApplicantTag
     reimbursement: string
     reviewers: ReviewerRow[]
+    reviewerScores: ReadonlyMap<string, number>
     addable: UserInfo[]
     isAdmin: boolean
     myId: string
@@ -22,6 +23,11 @@ type Props = {
     onRemoveReviewer: (reviewerId: string) => void
     onNotes: (value: string) => void
     onSave: () => void
+}
+
+function formatZScore(score: number | undefined) {
+    if (score === undefined) return "—"
+    return (score > 0 ? "+" : "") + score.toFixed(2)
 }
 
 export function DecisionCard(props: Props) {
@@ -104,6 +110,15 @@ function AdminDecision(props: Props) {
 
             <div className={styles.field}>
                 <span>Reviewers</span>
+                <details className={styles.small}>
+                    <summary>How to read reviewer z-scores</summary>A positive
+                    z-score means the reviewer rated this application above
+                    their usual average. It uses technical and passion ratings
+                    for this event, without boosters. A dash means the review is
+                    incomplete, there are fewer than 10 completed reviews, or
+                    the totals are all the same. This comparison does not change
+                    scores or rankings.
+                </details>
                 <div className={styles.chips}>
                     {props.reviewers.map((r) => (
                         <span key={r.reviewerId} className={styles.chip}>
@@ -112,7 +127,10 @@ function AdminDecision(props: Props) {
                             <span
                                 className={`${styles.chipStatus} ${r.scored ? styles.done : ""}`}
                             >
-                                {r.status}
+                                {r.status} · z{" "}
+                                {formatZScore(
+                                    props.reviewerScores.get(r.reviewerId),
+                                )}
                             </span>
                             {canRemoveReviewer(r.scored) ? (
                                 <button

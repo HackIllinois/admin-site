@@ -145,6 +145,7 @@ export function ReviewPage() {
                       ...prev,
                       details: fresh.details,
                       reviewers: fresh.reviewers,
+                      reviewerScores: fresh.reviewerScores,
                   }
                 : prev,
         )
@@ -476,6 +477,7 @@ export function ReviewPage() {
                         tag={tag}
                         reimbursement={reimbursement}
                         reviewers={reviewers}
+                        reviewerScores={data.reviewerScores}
                         addable={addable}
                         isAdmin={isAdmin}
                         myId={data.myId}
