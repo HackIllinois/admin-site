@@ -8,6 +8,7 @@ import {
     AuthService,
     RegistrationService,
     type UserInfo,
+    type RegistrationApplicationDraft,
 } from "@/generated"
 import { tagLabel, tagStyle, APPLICANT_TAGS } from "@/util/applicant-tags"
 import {
@@ -46,6 +47,7 @@ import {
     withAssignedReviewer,
 } from "@/util/bulk-assign"
 import { bulkAssignReviewer, errorMessage } from "./review/api"
+import { AnswerComparison } from "./comparison/AnswerComparison"
 import styles from "./style.module.scss"
 import { localPreviewEnabled } from "@/util/local-preview"
 import {
@@ -61,7 +63,11 @@ import { admissionsPreviewApplicants } from "@/util/admissions-preview"
 type LoadState =
     | { status: "loading" }
     | { status: "error"; message: string }
-    | { status: "ready"; rows: ApplicantListRow[] }
+    | {
+          status: "ready"
+          rows: ApplicantListRow[]
+          registrations?: RegistrationApplicationDraft[]
+      }
 
 const TAG_FILTERS: TagFilter[] = ["all", ...APPLICANT_TAGS]
 const TRACK_FILTERS: TrackFilter[] = ["all", ...APPLICANT_TRACKS]
@@ -261,7 +267,11 @@ export default function Admissions() {
                           trackData.decisions,
                       )
                     : result.data
-                setState({ status: "ready", rows })
+                setState({
+                    status: "ready",
+                    rows,
+                    registrations: trackData?.registrations,
+                })
             })
             .catch((error) => {
                 if (cancelled) return
@@ -402,7 +412,7 @@ export default function Admissions() {
         setState((prev) =>
             prev.status === "ready"
                 ? {
-                      status: "ready",
+                      ...prev,
                       rows: withAssignedReviewer(
                           prev.rows,
                           assignedIds,
@@ -486,6 +496,10 @@ export default function Admissions() {
                     )}
                 </div>
             </div>
+
+            {isAdmin && state.status === "ready" && (
+                <AnswerComparison registrations={state.registrations} />
+            )}
 
             {localPreview && (
                 <p className={styles.previewNotice} role="status">
