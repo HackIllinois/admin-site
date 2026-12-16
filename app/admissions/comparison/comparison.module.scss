@@ -1,0 +1,65 @@
+@use "../../constants" as *;
+
+.comparison {
+    margin-top: 12px;
+    background: $surface;
+    border: 1px solid $border;
+    border-radius: $radius-card;
+    padding: 18px;
+    font-size: 14px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+    h2,
+    h3,
+    p {
+        margin: 0 0 10px;
+    }
+    h2 {
+        font-size: 18px;
+    }
+    h3 {
+        font-size: 15px;
+    }
+    article {
+        border-top: 1px solid $border;
+        padding-top: 14px;
+    }
+    label {
+        display: block;
+        font-weight: 600;
+    }
+    select {
+        display: block;
+        width: 100%;
+        font: inherit;
+        color: $text;
+        background: $surface;
+        padding: 8px;
+        border: 1px solid $border-input;
+        border-radius: $radius-control;
+        margin: 4px 0 8px;
+        text-overflow: ellipsis;
+    }
+    a {
+        color: $accent;
+        font-weight: 600;
+        &:hover {
+            color: $accent-hover;
+        }
+    }
+}
+.hint {
+    color: $text-muted;
+    font-size: 13px;
+}
+.pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    p {
+        white-space: pre-wrap;
+    }
+    @include phone {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
