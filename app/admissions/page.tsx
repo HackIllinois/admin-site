@@ -186,10 +186,6 @@ async function loadAssignContext() {
     }
 }
 
-function scoreText(score: number | null): string {
-    return score === null ? "—" : String(score)
-}
-
 function Highlight(props: { text: string; query: string }) {
     return (
         <>
@@ -593,17 +589,18 @@ export default function Admissions() {
 
             <div className={styles.stats}>
                 <StatCard label="Applications" value={stats.total} />
-                <StatCard
-                    label="AI graded"
-                    value={stats.aiGraded}
-                    total={stats.total}
-                />
+                {isAdmin && (
+                    <StatCard
+                        label="AI graded"
+                        value={stats.aiGraded}
+                        total={stats.total}
+                    />
+                )}
                 <StatCard
                     label="Checked by a person"
                     value={stats.checked}
                     total={stats.total}
                 />
-                <StatCard label="Score changed from AI" value={stats.edited} />
             </div>
 
             <fieldset
@@ -871,14 +868,19 @@ export default function Admissions() {
                             <span role="columnheader">Applicant</span>
                             <span role="columnheader">School</span>
                             <span role="columnheader">Reviewers</span>
-                            <span role="columnheader">AI score</span>
-                            <span role="columnheader">Final score</span>
                             <span
                                 role="columnheader"
-                                title="Average rubric total from reviewers"
+                                title={
+                                    isAdmin
+                                        ? "Average total including boosters"
+                                        : "Your total including boosters"
+                                }
                             >
-                                Rubric avg
+                                {isAdmin ? "Human average" : "Your score"}
                             </span>
+                            {isAdmin && (
+                                <span role="columnheader">AI score</span>
+                            )}
                             <span role="columnheader">Tag</span>
                             <span role="columnheader">Track</span>
                         </div>
@@ -972,34 +974,22 @@ export default function Admissions() {
                                                 : "Unassigned"}
                                         </span>
                                         <span
-                                            className={
-                                                r.aiGradeFailed
-                                                    ? styles.aiFailed
-                                                    : styles.score
-                                            }
-                                            role="cell"
-                                        >
-                                            {aiScoreText(r)}
-                                        </span>
-                                        <span
-                                            className={styles.finalCell}
-                                            role="cell"
-                                        >
-                                            <span className={styles.finalScore}>
-                                                {scoreText(r.finalScore)}
-                                            </span>
-                                            {r.edited && (
-                                                <span className={styles.edited}>
-                                                    edited
-                                                </span>
-                                            )}
-                                        </span>
-                                        <span
                                             className={styles.score}
                                             role="cell"
                                         >
                                             {formatHumanTotal(r.humanTotal)}
                                         </span>
+                                        {isAdmin && (
+                                            <span
+                                                className={styles.score}
+                                                role="cell"
+                                            >
+                                                {aiScoreText(
+                                                    r,
+                                                    assignContext?.myId,
+                                                )}
+                                            </span>
+                                        )}
                                         <span role="cell">
                                             <span
                                                 className={styles.tag}

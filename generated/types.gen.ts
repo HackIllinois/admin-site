@@ -73,6 +73,10 @@ export type Applicant = {
      */
     humanTotal: number | null;
     referral: ApplicantReferral;
+    /**
+     * Admins can count graded applications even before they can see the scores. Omitted for staff.
+     */
+    aiGraded?: boolean;
     aiScore: number | null;
     finalScore: number | null;
     edited: boolean;
