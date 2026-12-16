@@ -8,6 +8,7 @@ import {
     chunk,
     MAX_BULK_ASSIGNMENTS,
     withAssignedReviewer,
+    setPageSelection,
 } from "../util/bulk-assign"
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -151,4 +152,16 @@ test("withAssignedReviewer adds a pending reviewer only to chosen rows", () => {
         rows.map((r) => r.reviewers.map((v) => [v.reviewerId, v.score])),
         [[["ada", null]], [["ada", 4]], []],
     )
+})
+
+test("checking a page adds only its 50 rows and unchecking it preserves other pages", () => {
+    const page = Array.from({ length: 50 }, (_, i) => String(i))
+    const earlier = new Set(["on another page", "4"])
+    const selected = setPageSelection(earlier, page, true)
+    assert.deepEqual(selected, new Set(["on another page", ...page]))
+    assert.deepEqual(
+        setPageSelection(selected, page, false),
+        new Set(["on another page"]),
+    )
+    assert.deepEqual(earlier, new Set(["on another page", "4"]))
 })

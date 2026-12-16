@@ -96,23 +96,24 @@
     top: calc(100% + 6px);
     left: 0;
 
-    &[data-align="right"] {
-        left: auto;
-        right: 0;
-    }
-
     z-index: 30;
     width: 360px;
     max-width: calc(100vw - 32px);
-    @include phone {
-        width: 100%;
-    }
     padding: 8px;
     border: 1px solid $border-input;
     border-radius: $radius-card;
     background: $surface;
     box-shadow: 0 10px 30px rgba(26, 23, 20, 0.14);
     box-sizing: border-box;
+
+    &[data-align="right"] {
+        left: auto;
+        right: 0;
+    }
+
+    @include phone {
+        width: 100%;
+    }
 }
 
 .search {

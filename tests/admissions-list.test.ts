@@ -3,6 +3,7 @@ import { test } from "node:test"
 import type { Applicant } from "../generated"
 import {
     aiScoreText,
+    applicantPage,
     computeStats,
     filterApplicants,
     highlightParts,
@@ -445,4 +446,34 @@ test("school, track, interest, and referral filters each accept several choices 
         matches.map((r) => r.userId),
         ["second", "first"],
     )
+})
+
+test("applicantPage shows 50 matches in order and clamps pages when the result shrinks", () => {
+    const list = Array.from({ length: 230 }, (_, i) =>
+        row({ userId: String(i) }),
+    )
+    assert.deepEqual(applicantPage(list, 1), {
+        rows: list.slice(0, 50),
+        page: 1,
+        totalPages: 5,
+        first: 1,
+    })
+    assert.deepEqual(applicantPage(list, 2), {
+        rows: list.slice(50, 100),
+        page: 2,
+        totalPages: 5,
+        first: 51,
+    })
+    assert.deepEqual(applicantPage(list, 7), {
+        rows: list.slice(200),
+        page: 5,
+        totalPages: 5,
+        first: 201,
+    })
+    assert.deepEqual(applicantPage([], 3), {
+        rows: [],
+        page: 1,
+        totalPages: 1,
+        first: 0,
+    })
 })
