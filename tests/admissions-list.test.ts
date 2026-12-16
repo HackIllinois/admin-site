@@ -83,12 +83,11 @@ const rows: Applicant[] = [
     }),
 ]
 
-test("computeStats counts total, AI graded, person-checked and edited", () => {
+test("computeStats counts total, AI graded and person-checked without comparing human and AI scores", () => {
     assert.deepEqual(computeStats(rows), {
         total: 3,
         aiGraded: 2,
         checked: 1,
-        edited: 1,
     })
 })
 
@@ -97,7 +96,6 @@ test("computeStats handles an empty list", () => {
         total: 0,
         aiGraded: 0,
         checked: 0,
-        edited: 0,
     })
 })
 
@@ -287,13 +285,11 @@ test("schoolOptions lists unique non-empty schools alphabetically", () => {
     )
 })
 
-test("aiScoreText shows the AI score, a dash when ungraded, and AI failed after a failed grade", () => {
+test("aiScoreText keeps stored AI scores and leaves missing scores blank", () => {
     assert.equal(aiScoreText(row({ aiScore: 4 })), "4")
-    assert.equal(aiScoreText(row({ aiScore: null })), "—")
-    assert.equal(
-        aiScoreText(row({ aiScore: null, aiGradeFailed: true })),
-        "AI failed",
-    )
+    assert.equal(aiScoreText(row({ aiScore: 0 })), "0")
+    assert.equal(aiScoreText(row({ aiScore: null })), "")
+    assert.equal(aiScoreText(row({ aiScore: null, aiGradeFailed: true })), "")
 })
 
 test("reviewerNames shows names, with the id when the name is unknown", () => {

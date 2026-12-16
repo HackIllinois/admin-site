@@ -75,7 +75,6 @@ export type ListStats = {
     total: number
     aiGraded: number
     checked: number
-    edited: number
 }
 
 export type TagCounts = Record<TagFilter, number>
@@ -87,7 +86,6 @@ export function computeStats(rows: ApplicantListRow[]): ListStats {
         // Rubric reviews have no single score, so check either kind
         checked: rows.filter((r) => r.reviewers.some((v) => isScoredReview(v)))
             .length,
-        edited: rows.filter((r) => r.edited).length,
     }
 }
 
@@ -346,6 +344,5 @@ export function reviewerNames(row: Applicant): string {
 }
 
 export function aiScoreText(row: Applicant): string {
-    if (row.aiScore !== null) return String(row.aiScore)
-    return row.aiGradeFailed ? "AI failed" : "—"
+    return row.aiScore == null ? "" : String(row.aiScore)
 }
