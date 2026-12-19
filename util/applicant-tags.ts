@@ -8,6 +8,11 @@ export const APPLICANT_TAGS: ApplicantTag[] = [
     "REJECTED",
 ]
 
+// Saving a tag goes through the silent tag endpoint: adonix stores the
+// decision but emails no one until staff send decisions.
+export const TAG_NOTE =
+    "Tags are a mark for now. Saving one sends no email, and nothing is final until decisions are sent."
+
 const LABELS: Record<ApplicantTag, string> = {
     IN_REVIEW: "In review",
     ADMITTED: "Admitted",

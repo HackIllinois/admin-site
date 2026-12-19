@@ -1,5 +1,5 @@
 import type { ApplicantTag, UserInfo } from "@/generated"
-import { APPLICANT_TAGS } from "@/util/applicant-tags"
+import { APPLICANT_TAGS, TAG_NOTE } from "@/util/applicant-tags"
 import { canRemoveReviewer } from "@/util/review-decision"
 import type { ReviewerRow } from "@/util/review-reviewers"
 import { TagPill } from "./TagPill"
@@ -44,6 +44,7 @@ export function DecisionCard(props: Props) {
                     </button>
                 ))}
             </div>
+            <p className={styles.tagNote}>{TAG_NOTE}</p>
 
             {props.tag === "ADMITTED_REIMBURSED" ? (
                 <label className={styles.field}>

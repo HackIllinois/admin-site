@@ -1,6 +1,11 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { APPLICANT_TAGS, tagLabel, tagStyle } from "../util/applicant-tags"
+import {
+    APPLICANT_TAGS,
+    TAG_NOTE,
+    tagLabel,
+    tagStyle,
+} from "../util/applicant-tags"
 
 test("APPLICANT_TAGS lists every tag in design order", () => {
     assert.deepEqual(APPLICANT_TAGS, [
@@ -29,4 +34,10 @@ test("tagStyle gives distinct background, text and border colors per tag", () =>
         border: "#B8E3C8",
         dot: "#1E9E5A",
     })
+})
+
+test("TAG_NOTE says a tag is only a mark until decisions are sent", () => {
+    assert.match(TAG_NOTE, /mark/i)
+    assert.match(TAG_NOTE, /no email/i)
+    assert.match(TAG_NOTE, /decisions are sent/i)
 })

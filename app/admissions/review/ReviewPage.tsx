@@ -30,6 +30,7 @@ import {
     submitTag,
     type ReviewData,
 } from "./api"
+import { gradedBy } from "@/util/admissions-list"
 import { DecisionCard } from "./DecisionCard"
 import { ScoreCard } from "./ScoreCard"
 import { TagPill, TrackPill } from "./TagPill"
@@ -350,6 +351,14 @@ export function ReviewPage() {
                                 <div>{reg.email}</div>
                             </div>
                             <TagPill tag={data.tag} dot />
+                            {gradedBy(data.reviewers, data.myId) ? (
+                                <span
+                                    className={styles.graded}
+                                    title="You have scored this application"
+                                >
+                                    ✓ Graded by you
+                                </span>
+                            ) : null}
                             {data.track ? (
                                 <TrackPill track={data.track} dot />
                             ) : null}
