@@ -33,6 +33,7 @@ import {
     ApplicantListRow,
     BOOSTER_FILTERS,
     aiScoreText,
+    gradedBy,
 } from "@/util/admissions-list"
 import {
     INTEREST_FILTERS,
@@ -98,26 +99,35 @@ async function loadTrackData() {
     return null
 }
 
-// Who is signed in and which staff can be assigned. Only admins can assign
-// (adonix PR #423); for everyone else, or on failure, it stays hidden.
-async function loadAssignContext() {
+// Who is signed in, for the Graded mark, and which staff can be assigned.
+// Only admins can assign (adonix PR #423); for everyone else, or on failure,
+// assigning stays hidden.
+async function loadAssignContext(): Promise<{
+    myId: string | null
+    assign: { myId: string; reviewers: UserInfo[] } | null
+}> {
     try {
         const me = await AuthService.getAuthRoles()
-        if (!me.data || !hasAdminAccess(me.data.roles)) return null
+        if (!me.data) return { myId: null, assign: null }
+        const myId = me.data.id
+        if (!hasAdminAccess(me.data.roles)) return { myId, assign: null }
         // Reviewers must have the STAFF role, or adonix refuses them
         const staff = await AuthService.getAuthRolesListInfoByRole({
             path: { role: "STAFF" },
         })
         if (!staff.data) {
             console.error("[admissions-list] staff failed", staff.error)
-            return null
+            return { myId, assign: null }
         }
-        return { myId: me.data.id, reviewers: staff.data.userInfo }
+        return { myId, assign: { myId, reviewers: staff.data.userInfo } }
     } catch (error) {
         console.error("[admissions-list] assign context threw", error)
-        return null
+        return { myId: null, assign: null }
     }
 }
+
+// Signed-in reviewer in the local preview, so the Graded mark shows there
+const PREVIEW_MY_ID = "reviewer-001"
 
 function scoreText(score: number | null): string {
     return score === null ? "—" : String(score)
@@ -187,6 +197,7 @@ export default function Admissions() {
         myId: string
         reviewers: UserInfo[]
     } | null>(null)
+    const [myId, setMyId] = useState<string | null>(null)
     const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
     const [assignee, setAssignee] = useState("")
     const [assigning, setAssigning] = useState(false)
@@ -205,10 +216,15 @@ export default function Admissions() {
     }, [])
 
     useEffect(() => {
-        if (localPreview) return
+        if (localPreview) {
+            setMyId(PREVIEW_MY_ID)
+            return
+        }
         let cancelled = false
         loadAssignContext().then((context) => {
-            if (!cancelled) setAssignContext(context)
+            if (cancelled) return
+            setMyId(context.myId)
+            setAssignContext(context.assign)
         })
         return () => {
             cancelled = true
@@ -894,6 +910,19 @@ export default function Admissions() {
                                                         ).join(". ")}
                                                     >
                                                         referred
+                                                    </span>
+                                                )}
+                                                {gradedBy(
+                                                    r.reviewers,
+                                                    myId,
+                                                ) && (
+                                                    <span
+                                                        className={
+                                                            styles.graded
+                                                        }
+                                                        title="You have scored this application"
+                                                    >
+                                                        ✓ Graded
                                                     </span>
                                                 )}
                                             </span>
