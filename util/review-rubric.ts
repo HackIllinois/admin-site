@@ -96,6 +96,17 @@ export function boosterCheckState(
     return { checked: checks[key] || locked, locked }
 }
 
+// The winner checkmark still records a win, but it adds no point once the
+// applicant already has the automatic 4+ hackathon booster.
+export function boosterPointsLabel(
+    key: keyof BoosterChecks,
+    points: number,
+    fourPlusHackathons: boolean,
+): string {
+    if (key === "hackathonWinner" && fourPlusHackathons) return "included"
+    return `+${points}`
+}
+
 // Technical + passion + booster points. The hackathon booster counts once,
 // whether from 4+ hackathons or a hackathon win. The referral booster counts
 // once, whether automatic (an email referral or a referral link that gives

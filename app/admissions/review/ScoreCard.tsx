@@ -3,6 +3,7 @@ import {
     BOOSTER_POINTS,
     RUBRIC_MAX_TOTAL,
     boosterCheckState,
+    boosterPointsLabel,
     rubricTotal,
     type BoosterChecks,
 } from "@/util/review-rubric"
@@ -161,7 +162,11 @@ export function ScoreCard(props: Props) {
                             />
                             <span>{option.label}</span>
                             <span className={styles.boosterPoints}>
-                                +{option.points}
+                                {boosterPointsLabel(
+                                    option.key,
+                                    option.points,
+                                    props.fourPlusHackathons,
+                                )}
                             </span>
                         </label>
                     )
