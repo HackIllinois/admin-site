@@ -339,6 +339,29 @@
     color: $text-subtle;
 }
 
+// Tags only mark an applicant until decisions go out
+.tagNote {
+    margin: 0;
+    padding: 8px 10px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #8a5a00;
+    background: #fff6db;
+    border: 1px solid #f3dc9a;
+    border-radius: $radius-control;
+}
+
+.graded {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    color: #16733f;
+    background: #e6f6ec;
+    border: 1px solid #b8e3c8;
+    white-space: nowrap;
+}
+
 .stack {
     display: flex;
     flex-direction: column;
