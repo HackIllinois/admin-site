@@ -67,7 +67,12 @@ function previewBoosterFlags(index: number): ReviewBoosters {
 // Sample rows before withRubric fills in each review's scores and the average
 type PreviewRow = Omit<
     ApplicantListRow,
-    "reviewers" | "humanTotal" | "referral"
+    | "reviewers"
+    | "humanTotal"
+    | "referral"
+    | "normalizedHumanScore"
+    | "finalGrade"
+    | "locked"
 > & {
     reviewers: {
         reviewerId: string
@@ -220,6 +225,9 @@ function withRubric(row: PreviewRow, index: number): ApplicantListRow {
     const totals = reviewers
         .map((review) => review.total)
         .filter((total): total is number => typeof total === "number")
+    // Some graded sample rows show a finalized, locked grade
+    const finalized = totals.length > 0 && index % 3 === 0
+    const normalizedHumanScore = finalized ? 1 + ((index * 3) % 9) / 2 : null
     return {
         ...row,
         reviewers,
@@ -227,6 +235,15 @@ function withRubric(row: PreviewRow, index: number): ApplicantListRow {
         humanTotal: totals.length
             ? totals.reduce((sum, total) => sum + total, 0) / totals.length
             : null,
+        normalizedHumanScore,
+        finalGrade:
+            normalizedHumanScore === null
+                ? null
+                : Math.round(
+                      (0.3 * (1 + (index % 5)) + 0.7 * normalizedHumanScore) *
+                          100,
+                  ) / 100,
+        locked: finalized,
     }
 }
 

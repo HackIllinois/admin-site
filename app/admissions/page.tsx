@@ -7,6 +7,7 @@ import {
     AdmissionService,
     AuthService,
     RegistrationService,
+    type ApplicantTag,
     type UserInfo,
 } from "@/generated"
 import { tagLabel, tagStyle, APPLICANT_TAGS } from "@/util/applicant-tags"
@@ -45,7 +46,27 @@ import {
     bulkAssignSummary,
     withAssignedReviewer,
 } from "@/util/bulk-assign"
-import { bulkAssignReviewer, errorMessage } from "./review/api"
+import {
+    aiGrade,
+    bulkAssignReviewer,
+    bulkSetTag,
+    errorMessage,
+    finalizeGrades,
+} from "./review/api"
+import { selectRange } from "@/util/range-select"
+import {
+    finalGradeText,
+    finalizeSummary,
+    isGradedRow,
+    rowsNeedingAiGrade,
+    runAiGrading,
+} from "@/util/finalize-grades"
+import {
+    bulkTag,
+    bulkTagSummary,
+    validReimbursement,
+    withTag,
+} from "@/util/bulk-tag"
 import styles from "./style.module.scss"
 import { localPreviewEnabled } from "@/util/local-preview"
 import {
@@ -195,6 +216,17 @@ export default function Admissions() {
         text: string
     } | null>(null)
     const selectAllRef = useRef<HTMLInputElement>(null)
+    // The last row checked or unchecked, where a shift-click range starts
+    const lastClicked = useRef<string | null>(null)
+    const [bulkTagValue, setBulkTagValue] = useState<ApplicantTag | "">("")
+    const [bulkReimbursement, setBulkReimbursement] = useState("")
+    const [tagging, setTagging] = useState(false)
+    // null when idle; otherwise what finalizing is doing right now
+    const [finalizing, setFinalizing] = useState<string | null>(null)
+    const [finalizeMessage, setFinalizeMessage] = useState<{
+        kind: "ok" | "error"
+        text: string
+    } | null>(null)
 
     // The Referrals page links here with a referral source
     useEffect(() => {
@@ -364,14 +396,20 @@ export default function Admissions() {
                 selectedVisible.length > 0 && !allVisibleSelected
     }, [selectedVisible.length, allVisibleSelected])
 
-    const toggleRow = (userId: string) => {
+    // Shift-click checks (or unchecks) every row on screen between this row
+    // and the last one clicked
+    const toggleRow = (userId: string, shift: boolean) => {
         setAssignMessage(null)
-        setSelected((prev) => {
-            const next = new Set(prev)
-            if (next.has(userId)) next.delete(userId)
-            else next.add(userId)
-            return next
-        })
+        const anchor = shift ? lastClicked.current : null
+        setSelected((prev) =>
+            selectRange(
+                prev,
+                visible.map((r) => r.userId),
+                anchor,
+                userId,
+            ),
+        )
+        lastClicked.current = userId
     }
 
     const toggleAllVisible = () => {
@@ -415,6 +453,73 @@ export default function Admissions() {
         setSelected(new Set(result.failed))
         setAssigning(false)
         setAssignMessage(bulkAssignSummary(result, reviewer.name))
+    }
+
+    const bulkAmount =
+        bulkReimbursement.trim() === "" ? undefined : Number(bulkReimbursement)
+    const canBulkTag =
+        bulkTagValue !== "" && validReimbursement(bulkTagValue, bulkAmount)
+    const busy = assigning || tagging || finalizing !== null
+
+    const onBulkTag = async () => {
+        if (!canBulkTag || selectedVisible.length === 0) return
+        const newTag = bulkTagValue
+        setTagging(true)
+        setAssignMessage(null)
+        const result = await bulkTag(
+            selectedVisible.map((r) => r.userId),
+            newTag,
+            bulkAmount,
+            bulkSetTag,
+            errorMessage,
+        )
+        const updated = new Set(result.updated)
+        setState((prev) =>
+            prev.status === "ready"
+                ? { status: "ready", rows: withTag(prev.rows, updated, newTag) }
+                : prev,
+        )
+        // Failures stay selected so they can be retried
+        setSelected(new Set(result.failed))
+        setTagging(false)
+        setAssignMessage(bulkTagSummary(result, newTag))
+    }
+
+    const onFinalize = async () => {
+        const graded = allRows.filter(isGradedRow).length
+        if (
+            !window.confirm(
+                `Finalize grades for ${graded} graded ${graded === 1 ? "application" : "applications"}?\n\n` +
+                    "Graded applications without an AI score are graded by AI first. " +
+                    "Each gets a final grade of 0.3 × AI score + 0.7 × normalized rubric score, " +
+                    "and is then locked: only admins can change its scores or tag.",
+            )
+        )
+            return
+        setFinalizeMessage(null)
+        try {
+            const needAi = rowsNeedingAiGrade(allRows)
+            setFinalizing(
+                needAi.length
+                    ? `AI grading 0 / ${needAi.length}…`
+                    : "Finalizing…",
+            )
+            const ai = await runAiGrading(needAi, aiGrade, (p) =>
+                setFinalizing(`AI grading ${p.graded} / ${needAi.length}…`),
+            )
+            setFinalizing("Finalizing…")
+            const result = await finalizeGrades()
+            setFinalizeMessage(finalizeSummary(result, ai))
+            // Reload so every row shows its grade and lock
+            setAttempt((n) => n + 1)
+        } catch (error) {
+            setFinalizeMessage({
+                kind: "error",
+                text: `Could not finalize grades: ${errorMessage(error)}`,
+            })
+        } finally {
+            setFinalizing(null)
+        }
     }
 
     const clearFilters = () => {
@@ -474,6 +579,17 @@ export default function Admissions() {
                                 </svg>
                                 Send email
                             </Link>
+                            {isAdmin && (
+                                <button
+                                    type="button"
+                                    className={styles.secondaryButton}
+                                    disabled={busy || state.status !== "ready"}
+                                    onClick={onFinalize}
+                                    title="Run the AI grader on graded rows, give each a final grade and lock it"
+                                >
+                                    {finalizing ?? "Finalize grades"}
+                                </button>
+                            )}
                             <Link
                                 href="/admissions/review"
                                 className={styles.primaryButton}
@@ -484,6 +600,19 @@ export default function Admissions() {
                     )}
                 </div>
             </div>
+
+            {finalizeMessage && (
+                <p
+                    className={
+                        finalizeMessage.kind === "ok"
+                            ? styles.bulkOk
+                            : styles.bulkError
+                    }
+                    role={finalizeMessage.kind === "ok" ? "status" : "alert"}
+                >
+                    {finalizeMessage.text}
+                </p>
+            )}
 
             {localPreview && (
                 <p className={styles.previewNotice} role="status">
@@ -732,7 +861,7 @@ export default function Admissions() {
                 <div
                     className={styles.bulkBar}
                     role="region"
-                    aria-label="Assign selected applications"
+                    aria-label="Change selected applications"
                 >
                     {selectedVisible.length > 0 && (
                         <>
@@ -745,7 +874,7 @@ export default function Admissions() {
                                 </span>
                                 <select
                                     value={assignee}
-                                    disabled={assigning}
+                                    disabled={busy}
                                     onChange={(e) =>
                                         setAssignee(e.target.value)
                                     }
@@ -761,17 +890,67 @@ export default function Admissions() {
                             <button
                                 type="button"
                                 className={styles.primaryButton}
-                                disabled={assigning || assignee === ""}
+                                disabled={busy || assignee === ""}
                                 onClick={onAssign}
                             >
                                 {assigning
                                     ? "Assigning…"
                                     : `Assign ${selectedVisible.length}`}
                             </button>
+                            <label className={styles.select}>
+                                <span className={styles.selectLabel}>
+                                    Set tag
+                                </span>
+                                <select
+                                    value={bulkTagValue}
+                                    disabled={busy}
+                                    onChange={(e) =>
+                                        setBulkTagValue(
+                                            e.target.value as ApplicantTag | "",
+                                        )
+                                    }
+                                >
+                                    <option value="">Choose a tag…</option>
+                                    {APPLICANT_TAGS.map((t) => (
+                                        <option key={t} value={t}>
+                                            {tagLabel(t)}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            {bulkTagValue === "ADMITTED_REIMBURSED" && (
+                                <label className={styles.select}>
+                                    <span className={styles.selectLabel}>
+                                        $
+                                    </span>
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        className={styles.amountInput}
+                                        aria-label="Travel reimbursement"
+                                        placeholder="Amount"
+                                        value={bulkReimbursement}
+                                        disabled={busy}
+                                        onChange={(e) =>
+                                            setBulkReimbursement(e.target.value)
+                                        }
+                                    />
+                                </label>
+                            )}
+                            <button
+                                type="button"
+                                className={styles.primaryButton}
+                                disabled={busy || !canBulkTag}
+                                onClick={onBulkTag}
+                            >
+                                {tagging
+                                    ? "Tagging…"
+                                    : `Tag ${selectedVisible.length}`}
+                            </button>
                             <button
                                 type="button"
                                 className={styles.clearButton}
-                                disabled={assigning}
+                                disabled={busy}
                                 onClick={() => {
                                     setSelected(new Set())
                                     setAssignMessage(null)
@@ -815,9 +994,7 @@ export default function Admissions() {
                                         type="checkbox"
                                         aria-label="Select all shown applications"
                                         checked={allVisibleSelected}
-                                        disabled={
-                                            assigning || visible.length === 0
-                                        }
+                                        disabled={busy || visible.length === 0}
                                         onChange={toggleAllVisible}
                                     />
                                 </span>
@@ -832,6 +1009,12 @@ export default function Admissions() {
                                 title="Average rubric total from reviewers"
                             >
                                 Rubric avg
+                            </span>
+                            <span
+                                role="columnheader"
+                                title="0.3 × AI score + 0.7 × normalized rubric score, set when an admin finalizes grades"
+                            >
+                                Final grade
                             </span>
                             <span role="columnheader">Tag</span>
                             <span role="columnheader">Track</span>
@@ -954,6 +1137,22 @@ export default function Admissions() {
                                         >
                                             {formatHumanTotal(r.humanTotal)}
                                         </span>
+                                        <span
+                                            className={styles.finalCell}
+                                            role="cell"
+                                        >
+                                            <span className={styles.finalScore}>
+                                                {finalGradeText(r.finalGrade)}
+                                            </span>
+                                            {r.locked && (
+                                                <span
+                                                    className={styles.locked}
+                                                    title="Grades are finalized. Only admins can change this applicant"
+                                                >
+                                                    locked
+                                                </span>
+                                            )}
+                                        </span>
                                         <span role="cell">
                                             <span
                                                 className={styles.tag}
@@ -1023,10 +1222,20 @@ export default function Admissions() {
                                                     type="checkbox"
                                                     aria-label={`Select ${r.name}`}
                                                     checked={isSelected}
-                                                    disabled={assigning}
-                                                    onChange={() =>
-                                                        toggleRow(r.userId)
+                                                    disabled={busy}
+                                                    // onClick sees the Shift key; onChange does not
+                                                    readOnly
+                                                    onClick={(e) =>
+                                                        toggleRow(
+                                                            r.userId,
+                                                            e.shiftKey,
+                                                        )
                                                     }
+                                                    // Stop Shift-click from selecting text
+                                                    onMouseDown={(e) => {
+                                                        if (e.shiftKey)
+                                                            e.preventDefault()
+                                                    }}
                                                 />
                                             </span>
                                             <Link
