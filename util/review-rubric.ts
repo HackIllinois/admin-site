@@ -103,7 +103,8 @@ export function boosterPointsLabel(
     points: number,
     fourPlusHackathons: boolean,
 ): string {
-    if (key === "hackathonWinner" && fourPlusHackathons) return "included"
+    if (key === "hackathonWinner" && fourPlusHackathons)
+        return "already counted"
     return `+${points}`
 }
 

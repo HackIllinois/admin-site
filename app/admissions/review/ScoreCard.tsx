@@ -172,6 +172,15 @@ export function ScoreCard(props: Props) {
                     )
                 })}
                 {props.fourPlusHackathons ? (
+                    <label className={styles.booster}>
+                        <input type="checkbox" checked disabled readOnly />
+                        <span>Been to 4 or more hackathons</span>
+                        <span className={styles.boosterPoints}>
+                            +{BOOSTER_POINTS.hackathons}
+                        </span>
+                    </label>
+                ) : null}
+                {props.fourPlusHackathons ? (
                     <p className={styles.small} style={{ margin: 0 }}>
                         Hackathon booster (+{BOOSTER_POINTS.hackathons}) is on
                         automatically: they&apos;ve been to 4 or more

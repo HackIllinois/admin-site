@@ -56,8 +56,11 @@ test("the hackathon booster counts once, from 4+ hackathons or a win", () => {
     )
 })
 
-test("the winner row says included when the hackathon booster is already on", () => {
-    assert.equal(boosterPointsLabel("hackathonWinner", 1, true), "included")
+test("the winner row says already counted when the hackathon booster is already on", () => {
+    assert.equal(
+        boosterPointsLabel("hackathonWinner", 1, true),
+        "already counted",
+    )
     assert.equal(boosterPointsLabel("hackathonWinner", 1, false), "+1")
     assert.equal(boosterPointsLabel("projects", 1, true), "+1")
     assert.equal(boosterPointsLabel("influencer", 2, true), "+2")
