@@ -5,6 +5,7 @@ import {
     initials,
     parseReimbursement,
     shouldSendDecision,
+    suggestedReimbursement,
     tagRequest,
 } from "@/util/review-decision"
 import {
@@ -243,10 +244,13 @@ export function ReviewPage() {
         }
         let amount = 0
         if (decisionChanged && tag === "ADMITTED_REIMBURSED") {
-            const parsed = parseReimbursement(reimbursement)
+            const cap = data.reimbursementCap
+            const parsed = parseReimbursement(reimbursement, cap)
             if (parsed === null) {
                 setSaveError(
-                    "Enter a travel reimbursement amount above $0, or choose Admitted.",
+                    cap == null
+                        ? "Confirm the Travel cap before saving a reimbursed decision."
+                        : `Enter more than $0 and no more than $${cap}, or choose Admitted.`,
                 )
                 return
             }
@@ -520,6 +524,16 @@ export function ReviewPage() {
                     <DecisionCard
                         tag={tag}
                         reimbursement={reimbursement}
+                        reimbursementCap={data.reimbursementCap}
+                        requestedTravel={
+                            data.registration.requestTravelReimbursement
+                        }
+                        residence={[
+                            data.registration.state,
+                            data.registration.country,
+                        ]
+                            .filter(Boolean)
+                            .join(", ")}
                         reviewers={reviewers}
                         reviewerScores={data.reviewerScores}
                         addable={addable}
@@ -528,8 +542,27 @@ export function ReviewPage() {
                         notes={notes}
                         saving={saving}
                         busy={busy || localPreviewEnabled()}
-                        onTag={setTag}
-                        onReimbursement={setReimbursement}
+                        onTag={(next) => {
+                            setSaveError(null)
+                            if (
+                                next === "ADMITTED_REIMBURSED" &&
+                                next !== tag
+                            ) {
+                                setReimbursement(
+                                    suggestedReimbursement(
+                                        reimbursement,
+                                        data.registration
+                                            .requestTravelReimbursement,
+                                        data.reimbursementCap,
+                                    ),
+                                )
+                            }
+                            setTag(next)
+                        }}
+                        onReimbursement={(value) => {
+                            setSaveError(null)
+                            setReimbursement(value)
+                        }}
                         onAddReviewer={(rid) =>
                             changeReviewer(() => addReviewer(data.id, rid))
                         }

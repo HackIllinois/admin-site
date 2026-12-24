@@ -9,6 +9,9 @@ type Props = {
     children: React.ReactNode
     tag: ApplicantTag
     reimbursement: string
+    reimbursementCap?: number | null
+    requestedTravel?: boolean
+    residence: string
     reviewers: ReviewerRow[]
     reviewerScores: ReadonlyMap<string, number>
     addable: UserInfo[]
@@ -123,13 +126,25 @@ function AdminDecision(props: Props) {
                         <span>$</span>
                         <input
                             type="number"
-                            min={0}
+                            min={0.01}
+                            step="any"
+                            max={props.reimbursementCap ?? undefined}
                             value={props.reimbursement}
-                            disabled={disabled}
+                            disabled={
+                                disabled || props.reimbursementCap == null
+                            }
+                            aria-describedby="travel-cap"
                             onChange={(e) =>
                                 props.onReimbursement(e.target.value)
                             }
                         />
+                    </span>
+                    <span id="travel-cap" className={styles.small}>
+                        {props.reimbursementCap === undefined
+                            ? "Travel cap unavailable. Reload before saving a reimbursement."
+                            : props.reimbursementCap === null
+                              ? `Check the applicant’s residence${props.residence ? " (" + props.residence + ")" : ""}. No Travel cap matches.`
+                              : `${props.requestedTravel ? "" : "Travel was not requested. "}Up to $${props.reimbursementCap} for ${props.residence}. You can enter a lower amount.`}
                     </span>
                 </label>
             ) : null}
