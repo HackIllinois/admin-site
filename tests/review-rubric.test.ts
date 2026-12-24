@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import {
     boosterCheckState,
+    boosterPointsLabel,
     formatHumanTotal,
     hasFourPlusHackathons,
     isScoredReview,
@@ -48,6 +49,21 @@ test("the hackathon booster counts once, from 4+ hackathons or a win", () => {
         rubricTotal(3, 3, { ...NO_BOOSTERS, hackathonWinner: true }, true),
         7,
     )
+    // Checking or unchecking a win does not change the total once 4+ is on
+    assert.equal(
+        rubricTotal(5, 4, { ...NO_BOOSTERS, hackathonWinner: true }, true),
+        rubricTotal(5, 4, NO_BOOSTERS, true),
+    )
+})
+
+test("the winner row says already counted when the hackathon booster is already on", () => {
+    assert.equal(
+        boosterPointsLabel("hackathonWinner", 1, true),
+        "already counted",
+    )
+    assert.equal(boosterPointsLabel("hackathonWinner", 1, false), "+1")
+    assert.equal(boosterPointsLabel("projects", 1, true), "+1")
+    assert.equal(boosterPointsLabel("influencer", 2, true), "+2")
 })
 
 test("the referral booster counts once, automatic or from the checkmark", () => {

@@ -7,19 +7,6 @@ import type { ApplicantListRow } from "./admissions-list"
 // The endpoint takes at most this many user ids per request
 export const MAX_BULK_ASSIGNMENTS = 500
 
-// An admin may not be in the staff list. Offer them once, ahead of other reviewers.
-export function bulkReviewerOptions(
-    staff: readonly { userId: string; name: string }[],
-    myId: string,
-) {
-    return [
-        { userId: myId, name: "You" },
-        ...staff
-            .filter((reviewer) => reviewer.userId !== myId)
-            .sort((a, b) => a.name.localeCompare(b.name)),
-    ]
-}
-
 // The header checkbox changes only this page, keeping other pages intact.
 export function setPageSelection(
     selected: ReadonlySet<string>,

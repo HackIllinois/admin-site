@@ -5,7 +5,6 @@ import type { ApplicantListRow } from "../util/admissions-list"
 import {
     bulkAssign,
     bulkAssignSummary,
-    bulkReviewerOptions,
     chunk,
     MAX_BULK_ASSIGNMENTS,
     withAssignedReviewer,
@@ -13,18 +12,6 @@ import {
 } from "../util/bulk-assign"
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e))
-
-test("admins can assign selected applications to themselves exactly once, even without STAFF", () => {
-    const self = { userId: "me", name: "You" }
-    const a = { userId: "ada", name: "Ada" }
-    const b = { userId: "bea", name: "Bea" }
-    assert.deepEqual(bulkReviewerOptions([b, a], "me"), [self, a, b])
-    assert.deepEqual(
-        bulkReviewerOptions([b, { userId: "me", name: "Admin" }, a], "me"),
-        [self, a, b],
-    )
-    assert.deepEqual(bulkReviewerOptions([], "me"), [self])
-})
 
 test("chunk splits into groups of the given size", () => {
     assert.deepEqual(chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]])

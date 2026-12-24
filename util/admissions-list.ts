@@ -87,7 +87,7 @@ export function canAssignApplicant(row: ApplicantListRow) {
 export function computeStats(rows: ApplicantListRow[]): ListStats {
     return {
         total: rows.length,
-        aiGraded: rows.filter((r) => r.aiScore !== null).length,
+        aiGraded: rows.filter((r) => r.aiGraded ?? r.aiScore != null).length,
         // Rubric reviews have no single score, so check either kind
         checked: rows.filter((r) => r.reviewers.some((v) => isScoredReview(v)))
             .length,
@@ -348,6 +348,23 @@ export function reviewerNames(row: Applicant): string {
     return row.reviewers.map((v) => v.name ?? v.reviewerId).join(", ")
 }
 
-export function aiScoreText(row: Applicant): string {
-    return row.aiScore == null ? "" : String(row.aiScore)
+export function aiScoreText(
+    row: Applicant,
+    adminId: string | undefined,
+): string {
+    if (!adminId || row.aiScore == null) return ""
+    const ownReview = row.reviewers.find((r) => r.reviewerId === adminId)
+    return isScoredReview(ownReview) ? String(row.aiScore) : ""
+}
+
+// True when the signed-in reviewer has scored this application, on either
+// scale. Another reviewer's score does not count.
+export function gradedBy(
+    reviewers: Applicant["reviewers"] | undefined,
+    myId: string | null,
+): boolean {
+    if (!myId) return false
+    return (reviewers ?? []).some(
+        (v) => v.reviewerId === myId && isScoredReview(v),
+    )
 }

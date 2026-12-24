@@ -8,6 +8,7 @@ import {
 } from "@/util/review-decision"
 import {
     hasFourPlusHackathons,
+    isScoredReview,
     NO_BOOSTERS,
     formatHumanTotal,
     readRubric,
@@ -30,42 +31,16 @@ import {
     submitTag,
     type ReviewData,
 } from "./api"
+import { gradedBy } from "@/util/admissions-list"
+import { localPreviewEnabled } from "@/util/local-preview"
 import { DecisionCard } from "./DecisionCard"
 import { ScoreCard } from "./ScoreCard"
 import { TagPill, TrackPill } from "./TagPill"
 import { applicantInterest, interestLabel } from "@/util/applicant-interest"
 import { externalUrl } from "@/util/external-url"
 import { autoReferralReason, referralLines } from "@/util/referral"
+import { applicationQuestions } from "@/util/admissions/questions"
 import styles from "./style.module.scss"
-
-const ANSWERS: {
-    key:
-        | "application1"
-        | "application2"
-        | "application3"
-        | "applicationOptional"
-        | "hardwareInterest"
-        | "firstHackathonReason"
-        | "eventSuggestions"
-    title: string
-}[] = [
-    {
-        key: "application1",
-        title: "Tell us about a project you have enjoyed working on, technical or non-technical.",
-    },
-    {
-        key: "application2",
-        title: "Pick a product you like: what's one thing you'd change to make it better and why?",
-    },
-    {
-        key: "application3",
-        title: "Why are you interested in attending hackathons, and what do you hope to gain out of HackIllinois?",
-    },
-    { key: "applicationOptional", title: "Optional question" },
-    { key: "hardwareInterest", title: "Hardware interest" },
-    { key: "firstHackathonReason", title: "Why this is their first hackathon" },
-    { key: "eventSuggestions", title: "Event suggestions" },
-]
 
 export function ReviewPage() {
     const router = useRouter()
@@ -172,6 +147,7 @@ export function ReviewPage() {
                       ...prev,
                       details: fresh.details,
                       reviewers: fresh.reviewers,
+                      reviewerScores: fresh.reviewerScores,
                   }
                 : prev,
         )
@@ -245,6 +221,10 @@ export function ReviewPage() {
 
     const onSave = async () => {
         if (!data) return
+        if (localPreviewEnabled()) {
+            setSaveError("Local preview: actions are disabled.")
+            return
+        }
         const { details } = data
         if (technical === null || passion === null) {
             setSaveError("Pick technical and passion scores before saving.")
@@ -282,7 +262,10 @@ export function ReviewPage() {
                 boosters,
                 ...(comment ? { comment } : {}),
             })
-            if (shouldSendDecision(data.tag, tag, reimbursement)) {
+            if (
+                hasAdminAccess(data.myRoles) &&
+                shouldSendDecision(data.tag, tag, reimbursement)
+            ) {
                 const saved = await submitTag(data.id, tag, amount)
                 setTag(saved)
                 setData((prev) => (prev ? { ...prev, tag: saved } : prev))
@@ -317,16 +300,18 @@ export function ReviewPage() {
 
     const reg = data.registration
     const portfolio = externalUrl(reg.portfolioLink)
-    const myLegacyScore = readRubric(
-        data.details.reviews.find((r) => r.reviewerId === data.myId),
-    ).score
+    const myReview = data.details.reviews.find(
+        (r) => r.reviewerId === data.myId,
+    )
+    const myLegacyScore = readRubric(myReview).score
     const fullName = [reg.firstName, reg.lastName].filter(Boolean).join(" ")
     const referral = referralLines(data.details.referral)
     const names = new Map(data.staff.map((u) => [u.userId, u.name]))
     const reviewers = reviewerRows(data.reviewers, names, data.myId)
     const assigned = new Set(reviewers.map((r) => r.reviewerId))
-    const canManageReviewers = hasAdminAccess(data.myRoles)
-    const addable = canManageReviewers
+    const isAdmin = hasAdminAccess(data.myRoles)
+    const showAi = isAdmin && isScoredReview(myReview)
+    const addable = isAdmin
         ? assignableReviewers(data.staff, assigned, data.myId)
         : []
 
@@ -337,6 +322,11 @@ export function ReviewPage() {
                     ← All applicants
                 </Link>
             </div>
+            {localPreviewEnabled() ? (
+                <p className={styles.muted} role="status">
+                    Local preview with sample data. Actions are disabled.
+                </p>
+            ) : null}
 
             <div className={styles.columns}>
                 <section className={styles.main}>
@@ -350,6 +340,14 @@ export function ReviewPage() {
                                 <div>{reg.email}</div>
                             </div>
                             <TagPill tag={data.tag} dot />
+                            {gradedBy(data.reviewers, data.myId) ? (
+                                <span
+                                    className={styles.graded}
+                                    title="You have scored this application"
+                                >
+                                    Graded by you
+                                </span>
+                            ) : null}
                             {data.track ? (
                                 <TrackPill track={data.track} dot />
                             ) : null}
@@ -369,10 +367,12 @@ export function ReviewPage() {
                                 <dt>Hackathons before</dt>
                                 <dd>{reg.hackathonsParticipated || "—"}</dd>
                             </div>
-                            <div>
-                                <dt>Rubric average</dt>
-                                <dd>{formatHumanTotal(data.humanTotal)}</dd>
-                            </div>
+                            {isAdmin && (
+                                <div>
+                                    <dt>Rubric average</dt>
+                                    <dd>{formatHumanTotal(data.humanTotal)}</dd>
+                                </div>
+                            )}
                             <div>
                                 <dt>Interest</dt>
                                 <dd>{interestLabel(applicantInterest(reg))}</dd>
@@ -459,10 +459,22 @@ export function ReviewPage() {
                         )}
                     </div>
 
-                    <div className={styles.card}>
-                        <h2 className={styles.cardTitle}>WRITTEN ANSWERS</h2>
-                        {ANSWERS.map(({ key, title }) => {
+                    <section
+                        className={`${styles.card} ${styles.answers}`}
+                        aria-labelledby="written-answers"
+                        tabIndex={0}
+                    >
+                        <h2 className={styles.cardTitle} id="written-answers">
+                            WRITTEN ANSWERS
+                        </h2>
+                        {applicationQuestions.map(({ key, title }) => {
                             const text = reg[key]
+                            if (
+                                !text &&
+                                (key === "hardwareInterest" ||
+                                    key === "firstHackathonReason")
+                            )
+                                return null
                             return (
                                 <div key={key} className={styles.answer}>
                                     <h3>{title}</h3>
@@ -476,40 +488,21 @@ export function ReviewPage() {
                                 </div>
                             )
                         })}
-                    </div>
+                    </section>
                 </section>
 
                 <aside className={styles.side}>
-                    <ScoreCard
-                        aiScore={data.details.aiScore}
-                        aiReasons={data.details.aiReasons}
-                        aiGradedAt={data.details.aiGradedAt}
-                        technical={technical}
-                        passion={passion}
-                        boosters={boosters}
-                        fourPlusHackathons={hasFourPlusHackathons(
-                            reg.hackathonsParticipated,
-                        )}
-                        autoReferralReason={autoReferralReason(
-                            data.details.referral,
-                        )}
-                        legacyScore={myLegacyScore}
-                        disabled={saving}
-                        onTechnical={setTechnical}
-                        onPassion={setPassion}
-                        onBooster={(key, on) =>
-                            setBoosters((prev) => ({ ...prev, [key]: on }))
-                        }
-                    />
                     <DecisionCard
                         tag={tag}
                         reimbursement={reimbursement}
                         reviewers={reviewers}
+                        reviewerScores={data.reviewerScores}
                         addable={addable}
-                        canManageReviewers={canManageReviewers}
+                        isAdmin={isAdmin}
+                        myId={data.myId}
                         notes={notes}
                         saving={saving}
-                        busy={busy}
+                        busy={busy || localPreviewEnabled()}
                         onTag={setTag}
                         onReimbursement={setReimbursement}
                         onAddReviewer={(rid) =>
@@ -520,7 +513,29 @@ export function ReviewPage() {
                         }
                         onNotes={setNotes}
                         onSave={onSave}
-                    />
+                    >
+                        <ScoreCard
+                            aiScore={showAi ? data.details.aiScore : null}
+                            aiReasons={showAi ? data.details.aiReasons : []}
+                            aiGradedAt={showAi ? data.details.aiGradedAt : null}
+                            technical={technical}
+                            passion={passion}
+                            boosters={boosters}
+                            fourPlusHackathons={hasFourPlusHackathons(
+                                reg.hackathonsParticipated,
+                            )}
+                            autoReferralReason={autoReferralReason(
+                                data.details.referral,
+                            )}
+                            legacyScore={myLegacyScore}
+                            disabled={saving || localPreviewEnabled()}
+                            onTechnical={setTechnical}
+                            onPassion={setPassion}
+                            onBooster={(key, on) =>
+                                setBoosters((prev) => ({ ...prev, [key]: on }))
+                            }
+                        />
+                    </DecisionCard>
                     {saveError ? (
                         <p className={styles.error} role="alert">
                             {saveError}
