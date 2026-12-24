@@ -15,6 +15,8 @@ import type { RubricReviewRequest } from "@/util/review-rubric"
 import { applicantTrack, type ApplicantTrack } from "@/util/applicant-tracks"
 import { resumeMessage } from "@/util/resume-status"
 import { tagRequest } from "@/util/review-decision"
+import { localPreviewEnabled } from "@/util/local-preview"
+import { previewNextId, previewReview } from "@/util/admissions-preview"
 
 export type ReviewData = {
     id: string
@@ -54,6 +56,7 @@ export function errorMessage(error: unknown): string {
 }
 
 export async function fetchNextId(): Promise<string> {
+    if (localPreviewEnabled()) return previewNextId()
     const next = unwrap(await AdmissionService.getAdmissionReviewNext())
     return next.userId
 }
@@ -73,6 +76,11 @@ async function loadReviewDecision(id: string) {
 }
 
 export async function loadReview(id: string): Promise<ReviewData> {
+    if (localPreviewEnabled()) {
+        const preview = previewReview(id)
+        if (!preview) throw new Error("No applicant to review.")
+        return preview
+    }
     const [registration, details, applicants, staff, me, resume, decision] =
         await Promise.all([
             RegistrationService.getRegistrationUseridById({ path: { id } }),

@@ -1,5 +1,5 @@
 import type { ApplicantTag, UserInfo } from "@/generated"
-import { APPLICANT_TAGS } from "@/util/applicant-tags"
+import { APPLICANT_TAGS, TAG_NOTE } from "@/util/applicant-tags"
 import { canRemoveReviewer } from "@/util/review-decision"
 import { reviewerChoiceLabel, type ReviewerRow } from "@/util/review-reviewers"
 import { TagPill } from "./TagPill"
@@ -28,14 +28,23 @@ export function DecisionCard(props: Props) {
 
     return (
         <div className={styles.card}>
-            <h2 className={styles.cardTitle}>DECISION</h2>
-            <div role="radiogroup" aria-label="Tag" className={styles.stack}>
+            <h2 className={styles.cardTitle}>TAG</h2>
+            <p id="tag-note" className={styles.tagNote}>
+                {TAG_NOTE}
+            </p>
+            <div
+                role="radiogroup"
+                aria-label="Tag"
+                aria-describedby="tag-note"
+                className={styles.stack}
+            >
                 {APPLICANT_TAGS.map((t) => (
                     <button
                         key={t}
                         type="button"
                         role="radio"
                         aria-checked={props.tag === t}
+                        aria-describedby="tag-note"
                         disabled={props.saving}
                         className={styles.tagRow}
                         onClick={() => props.onTag(t)}
