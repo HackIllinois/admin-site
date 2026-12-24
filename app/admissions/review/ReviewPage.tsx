@@ -33,6 +33,8 @@ import {
     submitCorrection,
     type ReviewData,
 } from "./api"
+import { gradedBy } from "@/util/admissions-list"
+import { localPreviewEnabled } from "@/util/local-preview"
 import { CorrectionNotice } from "./correction/CorrectionNotice"
 import { DecisionCard } from "./DecisionCard"
 import { ScoreCard } from "./ScoreCard"
@@ -228,7 +230,7 @@ export function ReviewPage() {
     }
 
     const onSave = async () => {
-        if (!data || saving || busy) return
+        if (!data || saving || busy || localPreviewEnabled()) return
         const admin = hasAdminAccess(data.myRoles)
         if (data.lock && (!admin || data.lock.state !== "sent" || !reason))
             return
@@ -333,7 +335,7 @@ export function ReviewPage() {
     const assigned = new Set(reviewers.map((r) => r.reviewerId))
     const isAdmin = hasAdminAccess(data.myRoles)
     const showAi = isAdmin && isScoredReview(myReview)
-    const readOnly = Boolean(data.lock && !reason)
+    const readOnly = localPreviewEnabled() || Boolean(data.lock && !reason)
     const addable = isAdmin
         ? assignableReviewers(data.staff, assigned, data.myId)
         : []
@@ -345,6 +347,11 @@ export function ReviewPage() {
                     ← All applicants
                 </Link>
             </div>
+            {localPreviewEnabled() ? (
+                <p className={styles.muted} role="status">
+                    Local preview with sample data. Actions are disabled.
+                </p>
+            ) : null}
 
             <div className={styles.columns}>
                 <section className={styles.main}>
@@ -358,6 +365,14 @@ export function ReviewPage() {
                                 <div>{reg.email}</div>
                             </div>
                             <TagPill tag={data.tag} dot />
+                            {gradedBy(data.reviewers, data.myId) ? (
+                                <span
+                                    className={styles.graded}
+                                    title="You have scored this application"
+                                >
+                                    Graded by you
+                                </span>
+                            ) : null}
                             {data.track ? (
                                 <TrackPill track={data.track} dot />
                             ) : null}
@@ -512,7 +527,7 @@ export function ReviewPage() {
                         myId={data.myId}
                         notes={notes}
                         saving={saving}
-                        busy={busy}
+                        busy={busy || localPreviewEnabled()}
                         onTag={setTag}
                         onReimbursement={setReimbursement}
                         onAddReviewer={(rid) =>
