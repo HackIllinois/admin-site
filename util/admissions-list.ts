@@ -307,3 +307,15 @@ export function aiScoreText(row: Applicant): string {
     if (row.aiScore !== null) return String(row.aiScore)
     return row.aiGradeFailed ? "AI failed" : "—"
 }
+
+// True when the signed-in reviewer has scored this application, on either
+// scale. Another reviewer's score does not count.
+export function gradedBy(
+    reviewers: Applicant["reviewers"] | undefined,
+    myId: string | null,
+): boolean {
+    if (!myId) return false
+    return (reviewers ?? []).some(
+        (v) => v.reviewerId === myId && isScoredReview(v),
+    )
+}
