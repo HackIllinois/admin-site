@@ -31,6 +31,8 @@ import {
     submitTag,
     type ReviewData,
 } from "./api"
+import { gradedBy } from "@/util/admissions-list"
+import { localPreviewEnabled } from "@/util/local-preview"
 import { DecisionCard } from "./DecisionCard"
 import { ScoreCard } from "./ScoreCard"
 import { TagPill, TrackPill } from "./TagPill"
@@ -218,6 +220,10 @@ export function ReviewPage() {
 
     const onSave = async () => {
         if (!data) return
+        if (localPreviewEnabled()) {
+            setSaveError("Local preview: actions are disabled.")
+            return
+        }
         const { details } = data
         if (technical === null || passion === null) {
             setSaveError("Pick technical and passion scores before saving.")
@@ -315,6 +321,11 @@ export function ReviewPage() {
                     ← All applicants
                 </Link>
             </div>
+            {localPreviewEnabled() ? (
+                <p className={styles.muted} role="status">
+                    Local preview with sample data. Actions are disabled.
+                </p>
+            ) : null}
 
             <div className={styles.columns}>
                 <section className={styles.main}>
@@ -328,6 +339,14 @@ export function ReviewPage() {
                                 <div>{reg.email}</div>
                             </div>
                             <TagPill tag={data.tag} dot />
+                            {gradedBy(data.reviewers, data.myId) ? (
+                                <span
+                                    className={styles.graded}
+                                    title="You have scored this application"
+                                >
+                                    Graded by you
+                                </span>
+                            ) : null}
                             {data.track ? (
                                 <TrackPill track={data.track} dot />
                             ) : null}
@@ -481,7 +500,7 @@ export function ReviewPage() {
                         myId={data.myId}
                         notes={notes}
                         saving={saving}
-                        busy={busy}
+                        busy={busy || localPreviewEnabled()}
                         onTag={setTag}
                         onReimbursement={setReimbursement}
                         onAddReviewer={(rid) =>
@@ -507,7 +526,7 @@ export function ReviewPage() {
                                 data.details.referral,
                             )}
                             legacyScore={myLegacyScore}
-                            disabled={saving}
+                            disabled={saving || localPreviewEnabled()}
                             onTechnical={setTechnical}
                             onPassion={setPassion}
                             onBooster={(key, on) =>
