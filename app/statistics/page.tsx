@@ -16,6 +16,7 @@ import { ChartSlice, DonutChart, TopItemsBarChart } from "./AttendeeStatsCharts"
 import CollapsibleSection from "./CollapsibleSection"
 import FilterPopover, { DEFAULT_FILTERS, ListFilters } from "./FilterPopover"
 import styles from "./styles.module.scss"
+import { useLiveRefresh } from "@/util/use-live-refresh"
 
 const COLORS = {
     green: "#5e997a",
@@ -27,7 +28,7 @@ const COLORS = {
 
 type TabId = "overview" | "events"
 
-const AUTO_REFRESH_MS = 60_000
+const AUTO_REFRESH_MS = 30_000
 
 const sumSlices = (slices: ChartSlice[]) =>
     slices.reduce((sum, slice) => sum + slice.value, 0)
@@ -48,19 +49,20 @@ export default function AttendeeStatsPage() {
     const refresh = useCallback(async () => {
         setLoading(true)
         try {
-            const { latest: latestLog, eventLookup: lookup } =
-                await loadLatestAttendeeStats()
+            // Load in parallel so every card and chart updates together.
+            const [
+                { latest: latestLog, eventLookup: lookup },
+                { requested: requestReimbursement },
+                { number_of_drafts: countDrafts },
+            ] = await Promise.all([
+                loadLatestAttendeeStats(),
+                loadReimbursementStats(),
+                loadDraftStats(),
+            ])
 
             setLatest(latestLog)
             setEventLookup(lookup)
-
-            const { requested: requestReimbursement } =
-                await loadReimbursementStats()
-
             setRequested(requestReimbursement)
-
-            const { number_of_drafts: countDrafts } = await loadDraftStats()
-
             setDraftNumber(countDrafts)
         } finally {
             setLoading(false)
@@ -69,13 +71,12 @@ export default function AttendeeStatsPage() {
     }, [])
 
     useEffect(() => {
-        refresh()
-        // Keep the numbers live while the page is open and visible.
-        const interval = setInterval(() => {
-            if (document.visibilityState === "visible") refresh()
-        }, AUTO_REFRESH_MS)
-        return () => clearInterval(interval)
+        // Errors are already surfaced by handleError.
+        refresh().catch(() => {})
     }, [refresh])
+
+    // Keep the overview and per-event check-ins live while the page is open.
+    useLiveRefresh(refresh, AUTO_REFRESH_MS)
 
     const eventRows = useMemo(() => {
         if (!latest) return []
@@ -189,14 +190,6 @@ export default function AttendeeStatsPage() {
                     onClick={() => refresh()}
                 />
             </div>
-
-            {latest ? (
-                <div className={styles.toolbar}>
-                    <span className={styles.dataAsOf}>
-                        Data as of {formatStatisticTimestamp(latest.timestamp)}
-                    </span>
-                </div>
-            ) : null}
 
             <Tabs
                 className={styles.tabs}

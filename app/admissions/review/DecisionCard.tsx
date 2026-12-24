@@ -1,11 +1,12 @@
 import type { ApplicantTag, UserInfo } from "@/generated"
-import { APPLICANT_TAGS } from "@/util/applicant-tags"
+import { APPLICANT_TAGS, TAG_NOTE } from "@/util/applicant-tags"
 import { canRemoveReviewer } from "@/util/review-decision"
-import type { ReviewerRow } from "@/util/review-reviewers"
+import { reviewerChoiceLabel, type ReviewerRow } from "@/util/review-reviewers"
 import { TagPill } from "./TagPill"
 import styles from "./style.module.scss"
 
 type Props = {
+    children: React.ReactNode
     tag: ApplicantTag
     reimbursement: string
     reimbursementCap?: number | null
@@ -38,43 +39,51 @@ export function DecisionCard(props: Props) {
     const disabled = props.saving || props.busy || props.readOnly
 
     return (
-        <div className={styles.card}>
-            {props.isAdmin && <AdminDecision {...props} />}
+        <>
+            <div className={styles.reviewTools}>
+                {props.children}
+                {props.isAdmin && (
+                    <div className={styles.card}>
+                        <AdminDecision {...props} />
+                    </div>
+                )}
+            </div>
+            <div className={styles.card}>
+                <label className={styles.field}>
+                    Internal notes
+                    <textarea
+                        rows={3}
+                        value={props.notes}
+                        disabled={disabled}
+                        placeholder="Notes for this review"
+                        onChange={(e) => props.onNotes(e.target.value)}
+                    />
+                </label>
 
-            <label className={styles.field}>
-                Internal notes
-                <textarea
-                    rows={3}
-                    value={props.notes}
-                    disabled={disabled}
-                    placeholder="Notes for this review"
-                    onChange={(e) => props.onNotes(e.target.value)}
-                />
-            </label>
-
-            <button
-                type="button"
-                className={styles.save}
-                disabled={disabled}
-                onClick={props.onSave}
-            >
-                {props.saving
-                    ? "Saving…"
-                    : props.onCancel
-                      ? "Save correction"
-                      : "Save & next applicant"}
-            </button>
-            {props.onCancel && (
                 <button
                     type="button"
-                    className={styles.button}
-                    disabled={props.saving}
-                    onClick={props.onCancel}
+                    className={styles.save}
+                    disabled={disabled}
+                    onClick={props.onSave}
                 >
-                    Cancel correction
+                    {props.saving
+                        ? "Saving…"
+                        : props.onCancel
+                          ? "Save correction"
+                          : "Save & next applicant"}
                 </button>
-            )}
-        </div>
+                {props.onCancel && (
+                    <button
+                        type="button"
+                        className={styles.button}
+                        disabled={props.saving}
+                        onClick={props.onCancel}
+                    >
+                        Cancel correction
+                    </button>
+                )}
+            </div>
+        </>
     )
 }
 
@@ -83,14 +92,23 @@ function AdminDecision(props: Props) {
     const disabled = props.saving || props.busy || props.readOnly
     return (
         <>
-            <h2 className={styles.cardTitle}>DECISION</h2>
-            <div role="radiogroup" aria-label="Tag" className={styles.stack}>
+            <h2 className={styles.cardTitle}>TAG</h2>
+            <p id="tag-note" className={styles.tagNote}>
+                {TAG_NOTE}
+            </p>
+            <div
+                role="radiogroup"
+                aria-label="Tag"
+                aria-describedby="tag-note"
+                className={styles.stack}
+            >
                 {APPLICANT_TAGS.map((t) => (
                     <button
                         key={t}
                         type="button"
                         role="radio"
                         aria-checked={props.tag === t}
+                        aria-describedby="tag-note"
                         disabled={disabled}
                         className={styles.tagRow}
                         onClick={() => props.onTag(t)}
@@ -172,16 +190,6 @@ function AdminDecision(props: Props) {
                             )}
                         </span>
                     ))}
-                    {canAssign && !props.reviewers.some((r) => r.isMe) && (
-                        <button
-                            type="button"
-                            className={styles.button}
-                            disabled={disabled}
-                            onClick={() => props.onAddReviewer(props.myId)}
-                        >
-                            Assign to me
-                        </button>
-                    )}
                     {canAssign && (
                         <select
                             aria-label="Add reviewer"
@@ -197,7 +205,7 @@ function AdminDecision(props: Props) {
                             <option value="">+ Add reviewer</option>
                             {props.addable.map((u) => (
                                 <option key={u.userId} value={u.userId}>
-                                    {u.name}
+                                    {reviewerChoiceLabel(u, props.myId)}
                                 </option>
                             ))}
                         </select>
