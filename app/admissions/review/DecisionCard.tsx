@@ -6,12 +6,13 @@ import { TagPill } from "./TagPill"
 import styles from "./style.module.scss"
 
 type Props = {
+    children: React.ReactNode
     tag: ApplicantTag
     reimbursement: string
     reviewers: ReviewerRow[]
     addable: UserInfo[]
+    isAdmin: boolean
     myId: string
-    canManageReviewers: boolean
     notes: string
     saving: boolean
     busy: boolean
@@ -27,7 +28,44 @@ export function DecisionCard(props: Props) {
     const disabled = props.saving || props.busy
 
     return (
-        <div className={styles.card}>
+        <>
+            <div className={styles.reviewTools}>
+                {props.children}
+                {props.isAdmin && (
+                    <div className={styles.card}>
+                        <AdminDecision {...props} />
+                    </div>
+                )}
+            </div>
+            <div className={styles.card}>
+                <label className={styles.field}>
+                    Internal notes
+                    <textarea
+                        rows={3}
+                        value={props.notes}
+                        disabled={props.saving}
+                        placeholder="Notes for this review"
+                        onChange={(e) => props.onNotes(e.target.value)}
+                    />
+                </label>
+
+                <button
+                    type="button"
+                    className={styles.save}
+                    disabled={disabled}
+                    onClick={props.onSave}
+                >
+                    {props.saving ? "Saving…" : "Save & next applicant"}
+                </button>
+            </div>
+        </>
+    )
+}
+
+function AdminDecision(props: Props) {
+    const disabled = props.saving || props.busy
+    return (
+        <>
             <h2 className={styles.cardTitle}>TAG</h2>
             <p id="tag-note" className={styles.tagNote}>
                 {TAG_NOTE}
@@ -85,8 +123,7 @@ export function DecisionCard(props: Props) {
                             >
                                 {r.status}
                             </span>
-                            {props.canManageReviewers &&
-                            canRemoveReviewer(r.scored) ? (
+                            {canRemoveReviewer(r.scored) ? (
                                 <button
                                     type="button"
                                     className={styles.chipRemove}
@@ -103,48 +140,26 @@ export function DecisionCard(props: Props) {
                             )}
                         </span>
                     ))}
-                    {props.canManageReviewers ? (
-                        <select
-                            aria-label="Add reviewer"
-                            className={styles.addReviewer}
-                            disabled={disabled}
-                            value=""
-                            onChange={(e) => {
-                                if (e.target.value) {
-                                    props.onAddReviewer(e.target.value)
-                                }
-                            }}
-                        >
-                            <option value="">+ Add reviewer</option>
-                            {props.addable.map((u) => (
-                                <option key={u.userId} value={u.userId}>
-                                    {reviewerChoiceLabel(u, props.myId)}
-                                </option>
-                            ))}
-                        </select>
-                    ) : null}
+                    <select
+                        aria-label="Add reviewer"
+                        className={styles.addReviewer}
+                        disabled={disabled}
+                        value=""
+                        onChange={(e) => {
+                            if (e.target.value) {
+                                props.onAddReviewer(e.target.value)
+                            }
+                        }}
+                    >
+                        <option value="">+ Add reviewer</option>
+                        {props.addable.map((u) => (
+                            <option key={u.userId} value={u.userId}>
+                                {reviewerChoiceLabel(u, props.myId)}
+                            </option>
+                        ))}
+                    </select>
                 </div>
             </div>
-
-            <label className={styles.field}>
-                Internal notes
-                <textarea
-                    rows={3}
-                    value={props.notes}
-                    disabled={props.saving}
-                    placeholder="Only staff see this"
-                    onChange={(e) => props.onNotes(e.target.value)}
-                />
-            </label>
-
-            <button
-                type="button"
-                className={styles.save}
-                disabled={disabled}
-                onClick={props.onSave}
-            >
-                {props.saving ? "Saving…" : "Save & next applicant"}
-            </button>
-        </div>
+        </>
     )
 }

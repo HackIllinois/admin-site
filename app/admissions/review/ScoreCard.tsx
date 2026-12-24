@@ -82,20 +82,21 @@ export function ScoreCard(props: Props) {
 
     return (
         <div className={styles.card}>
-            <div className={styles.row}>
-                <h2 className={styles.cardTitle}>AI SCORE</h2>
-                {aiScore !== null && props.aiGradedAt !== null ? (
-                    <span className={styles.small}>
-                        graded{" "}
-                        {new Date(props.aiGradedAt).toLocaleDateString(
-                            undefined,
-                            { month: "short", day: "numeric" },
-                        )}
-                    </span>
-                ) : null}
-            </div>
-            {aiScore !== null ? (
+            {aiScore !== null && (
                 <>
+                    <div className={styles.row}>
+                        <h2 className={styles.cardTitle}>AI SCORE</h2>
+                        {props.aiGradedAt !== null ? (
+                            <span className={styles.small}>
+                                graded{" "}
+                                {new Date(props.aiGradedAt).toLocaleDateString(
+                                    undefined,
+                                    { month: "short", day: "numeric" },
+                                )}
+                            </span>
+                        ) : null}
+                    </div>
+
                     <div className={styles.bigScore}>
                         <span>{aiScore}</span>
                         <span>/ 5</span>
@@ -107,14 +108,9 @@ export function ScoreCard(props: Props) {
                             ))}
                         </ul>
                     ) : null}
+                    <div className={styles.rubricDivider} />
                 </>
-            ) : (
-                <p className={styles.muted} style={{ margin: 0, fontSize: 14 }}>
-                    No AI score yet.
-                </p>
             )}
-
-            <div className={styles.rubricDivider} />
 
             <h2 className={styles.cardTitle}>YOUR RUBRIC</h2>
             {props.legacyScore !== null && technical === null ? (

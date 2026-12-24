@@ -58,6 +58,12 @@
     }
 }
 
+.reviewTools {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
 .card {
     background: $surface;
     border: 1px solid $border;
@@ -215,8 +221,44 @@
     text-align: center;
 }
 
-// Pin the answers only when both columns fit (520px + 20px gap + 340px).
+// Pin the two columns only when they fit (520px + 20px gap + 340px).
 @container (min-width: 880px) {
+    @media (min-height: 540px) {
+        .side {
+            position: sticky;
+            top: 16px;
+            max-height: calc(100dvh - 64px);
+            gap: 12px;
+
+            .card {
+                padding-block: 12px;
+                gap: 10px;
+            }
+
+            .booster {
+                padding-block: 6px;
+            }
+
+            > .card,
+            > .error {
+                flex: none;
+            }
+
+            textarea {
+                max-height: 25dvh;
+            }
+        }
+
+        // Let long decision controls scroll without pushing the notes off screen.
+        .reviewTools {
+            overflow-y: auto;
+
+            > .card {
+                flex: none;
+            }
+        }
+    }
+
     .answers {
         position: sticky;
         top: 16px;
