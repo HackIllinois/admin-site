@@ -18,6 +18,7 @@ import {
 } from "@/util/applicant-tracks"
 import {
     applicantPage,
+    canAssignApplicant,
     computeStats,
     filterApplicants,
     highlightParts,
@@ -189,7 +190,6 @@ async function loadAssignContext(): Promise<{
         if (!me.data) return { myId: null, assign: null }
         myId = me.data.id
         if (!hasAdminAccess(me.data.roles)) return { myId, assign: null }
-        // Reviewers must have the STAFF role, or adonix refuses them
         const staff = await AuthService.getAuthRolesListInfoByRole({
             path: { role: "STAFF" },
         })
@@ -444,11 +444,15 @@ export default function Admissions() {
                 : [],
         [assignContext],
     )
-    const selectedMatches = useMemo(
-        () => matches.filter((r) => selected.has(r.userId)),
-        [matches, selected],
+    const assignable = useMemo(
+        () => matches.filter(canAssignApplicant),
+        [matches],
     )
-    const pageIds = pageRows.map((r) => r.userId)
+    const selectedMatches = useMemo(
+        () => assignable.filter((r) => selected.has(r.userId)),
+        [assignable, selected],
+    )
+    const pageIds = pageRows.filter(canAssignApplicant).map((r) => r.userId)
     const pageCount = pageIds.filter((id) => selected.has(id)).length
     const pageSelected = pageIds.length > 0 && pageCount === pageIds.length
 
@@ -516,7 +520,12 @@ export default function Admissions() {
         // Failures stay selected so they can be retried
         setSelected(new Set(result.failed))
         setAssigning(false)
-        setAssignMessage(bulkAssignSummary(result, reviewer.name))
+        setAssignMessage(
+            bulkAssignSummary(
+                result,
+                reviewer.userId === assignContext?.myId ? "you" : reviewer.name,
+            ),
+        )
     }
 
     const goToPage = (next: number) => {
@@ -796,7 +805,7 @@ export default function Admissions() {
                                 {selectedMatches.length} selected
                             </span>
                             {pageSelected &&
-                                selectedMatches.length < matches.length && (
+                                selectedMatches.length < assignable.length && (
                                     <button
                                         type="button"
                                         className={styles.clearButton}
@@ -806,14 +815,14 @@ export default function Admissions() {
                                             setAssignMessage(null)
                                             setSelected(
                                                 new Set(
-                                                    matches.map(
+                                                    assignable.map(
                                                         (r) => r.userId,
                                                     ),
                                                 ),
                                             )
                                         }}
                                     >
-                                        Select all {matches.length} matching
+                                        Select all {assignable.length} matching
                                         applications
                                     </button>
                                 )}
@@ -974,6 +983,16 @@ export default function Admissions() {
                                                     text={r.name}
                                                     query={query}
                                                 />
+                                                {!canAssignApplicant(r) && (
+                                                    <span
+                                                        className={
+                                                            styles.referred
+                                                        }
+                                                        title="A decision email is in progress or has already been sent"
+                                                    >
+                                                        Locked
+                                                    </span>
+                                                )}
                                                 {referralLines(r.referral)
                                                     .length > 0 && (
                                                     <span
@@ -1118,7 +1137,10 @@ export default function Admissions() {
                                                     type="checkbox"
                                                     aria-label={`Select ${r.name}`}
                                                     checked={isSelected}
-                                                    disabled={assigning}
+                                                    disabled={
+                                                        assigning ||
+                                                        !canAssignApplicant(r)
+                                                    }
                                                     onChange={(event) =>
                                                         toggleRow(
                                                             r.userId,
