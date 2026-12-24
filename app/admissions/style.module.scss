@@ -378,14 +378,14 @@
 }
 
 .table {
-    min-width: 1200px;
+    min-width: 1080px;
 }
 
 .gridRow {
     display: grid;
     grid-template-columns:
-        minmax(210px, 2fr) minmax(150px, 1.5fr) minmax(110px, 1fr) 70px 90px
-        80px 150px 230px;
+        minmax(210px, 2fr) minmax(150px, 1.5fr) minmax(110px, 1fr) 106px
+        150px 230px;
     gap: 12px;
     padding: 12px 20px;
     align-items: center;
@@ -394,8 +394,8 @@
 // Admins get a leading checkbox column for bulk assignment
 .selectable {
     grid-template-columns:
-        20px minmax(210px, 2fr) minmax(150px, 1.5fr) minmax(110px, 1fr) 70px
-        90px 80px 150px 230px;
+        20px minmax(210px, 2fr) minmax(150px, 1.5fr) minmax(110px, 1fr) 120px
+        70px 150px 230px;
 }
 
 .checkCell {
@@ -524,24 +524,6 @@
     color: $text-nav;
 }
 
-.finalCell {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.finalScore {
-    font-family: $font-mono;
-    font-size: 13px;
-    font-weight: 500;
-}
-
-.aiFailed {
-    font-size: 12px;
-    font-weight: 600;
-    color: $red;
-}
-
 .referred {
     margin-left: 6px;
     font-size: 11px;
@@ -561,15 +543,6 @@
     border-radius: 4px;
     padding: 1px 5px;
     white-space: nowrap;
-}
-
-.edited {
-    font-size: 11px;
-    font-weight: 600;
-    color: $accent-hover;
-    background: $selected-bg;
-    border-radius: 4px;
-    padding: 1px 5px;
 }
 
 .tag {
