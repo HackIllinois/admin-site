@@ -506,6 +506,7 @@ export function ReviewPage() {
                         reimbursement={reimbursement}
                         reviewers={reviewers}
                         addable={addable}
+                        myId={data.myId}
                         canManageReviewers={canManageReviewers}
                         notes={notes}
                         saving={saving}

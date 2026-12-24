@@ -40,6 +40,7 @@ import {
 } from "@/util/applicant-interest"
 import { formatHumanTotal } from "@/util/review-rubric"
 import { hasAdminAccess } from "@/util/staff-access"
+import { reviewerChoiceLabel, reviewerChoices } from "@/util/review-reviewers"
 import {
     bulkAssign,
     bulkAssignSummary,
@@ -342,12 +343,12 @@ export default function Admissions() {
     ].filter(Boolean).length
 
     const canAssign = assignContext !== null
-    // Staff other than you, as on the review page
+    // You first, then the rest of the staff list
     const assignees = useMemo(
         () =>
-            (assignContext?.reviewers ?? [])
-                .filter((a) => a.userId !== assignContext?.myId)
-                .sort((a, b) => a.name.localeCompare(b.name)),
+            assignContext
+                ? reviewerChoices(assignContext.reviewers, assignContext.myId)
+                : [],
         [assignContext],
     )
     // Only rows on screen count, so a filter never hides a selected row
@@ -753,7 +754,10 @@ export default function Admissions() {
                                     <option value="">Choose a reviewer…</option>
                                     {assignees.map((a) => (
                                         <option key={a.userId} value={a.userId}>
-                                            {a.name}
+                                            {reviewerChoiceLabel(
+                                                a,
+                                                assignContext?.myId ?? "",
+                                            )}
                                         </option>
                                     ))}
                                 </select>

@@ -1,7 +1,7 @@
 import type { ApplicantTag, UserInfo } from "@/generated"
 import { APPLICANT_TAGS } from "@/util/applicant-tags"
 import { canRemoveReviewer } from "@/util/review-decision"
-import type { ReviewerRow } from "@/util/review-reviewers"
+import { reviewerChoiceLabel, type ReviewerRow } from "@/util/review-reviewers"
 import { TagPill } from "./TagPill"
 import styles from "./style.module.scss"
 
@@ -10,6 +10,7 @@ type Props = {
     reimbursement: string
     reviewers: ReviewerRow[]
     addable: UserInfo[]
+    myId: string
     canManageReviewers: boolean
     notes: string
     saving: boolean
@@ -108,7 +109,7 @@ export function DecisionCard(props: Props) {
                             <option value="">+ Add reviewer</option>
                             {props.addable.map((u) => (
                                 <option key={u.userId} value={u.userId}>
-                                    {u.name}
+                                    {reviewerChoiceLabel(u, props.myId)}
                                 </option>
                             ))}
                         </select>
