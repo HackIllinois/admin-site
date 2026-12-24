@@ -11,6 +11,7 @@ import {
     type Role,
     type UserInfo,
 } from "@/generated"
+import { reviewerZScores } from "@/util/admissions/reviewer-scores"
 import { hasAdminAccess } from "@/util/staff-access"
 import type { RubricReviewRequest } from "@/util/review-rubric"
 import { applicantTrack, type ApplicantTrack } from "@/util/applicant-tracks"
@@ -28,6 +29,7 @@ export type ReviewData = {
     tag: ApplicantTag
     track: ApplicantTrack | null
     reviewers: Applicant["reviewers"]
+    reviewerScores: Map<string, number>
     resumeUrl: string | null
     resumeError: string | null
     staff: UserInfo[]
@@ -80,7 +82,7 @@ export async function loadReview(id: string): Promise<ReviewData> {
     if (localPreviewEnabled()) {
         const preview = previewReview(id)
         if (!preview) throw new Error("No applicant to review.")
-        return preview
+        return { ...preview, reviewerScores: new Map() }
     }
     const currentUser = unwrap(await AuthService.getAuthRoles())
     const [registration, details, applicants, staff, resume, decision] =
@@ -97,7 +99,8 @@ export async function loadReview(id: string): Promise<ReviewData> {
             loadReviewDecision(id),
         ])
 
-    const row = unwrap(applicants).find((a) => a.userId === id)
+    const allRows = unwrap(applicants)
+    const row = allRows.find((a) => a.userId === id)
     const reg = unwrap(registration)
     const reviewDetails = unwrap(details)
     const resumeUrl = resume.error ? null : (resume.data?.url ?? null)
@@ -110,6 +113,9 @@ export async function loadReview(id: string): Promise<ReviewData> {
         track: applicantTrack(reg, decision),
         // Pending (unscored) reviewers appear here, not in the review details.
         reviewers: row?.reviewers ?? [],
+        reviewerScores: hasAdminAccess(currentUser.roles)
+            ? reviewerZScores(allRows, row?.reviewers ?? [])
+            : new Map(),
         // A missing resume is not fatal; the page shows a note instead.
         resumeUrl,
         resumeError: resumeUrl ? null : resumeMessage(resume.response?.status),
