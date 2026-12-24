@@ -11,10 +11,14 @@ import {
     type Role,
     type UserInfo,
 } from "@/generated"
+import { reviewerZScores } from "@/util/admissions/reviewer-scores"
+import { hasAdminAccess } from "@/util/staff-access"
 import type { RubricReviewRequest } from "@/util/review-rubric"
 import { applicantTrack, type ApplicantTrack } from "@/util/applicant-tracks"
 import { resumeMessage } from "@/util/resume-status"
 import { tagRequest } from "@/util/review-decision"
+import { localPreviewEnabled } from "@/util/local-preview"
+import { previewNextId, previewReview } from "@/util/admissions-preview"
 
 export type ReviewData = {
     id: string
@@ -25,6 +29,7 @@ export type ReviewData = {
     tag: ApplicantTag
     track: ApplicantTrack | null
     reviewers: Applicant["reviewers"]
+    reviewerScores: Map<string, number>
     resumeUrl: string | null
     resumeError: string | null
     staff: UserInfo[]
@@ -54,6 +59,7 @@ export function errorMessage(error: unknown): string {
 }
 
 export async function fetchNextId(): Promise<string> {
+    if (localPreviewEnabled()) return previewNextId()
     const next = unwrap(await AdmissionService.getAdmissionReviewNext())
     return next.userId
 }
@@ -73,19 +79,28 @@ async function loadReviewDecision(id: string) {
 }
 
 export async function loadReview(id: string): Promise<ReviewData> {
-    const [registration, details, applicants, staff, me, resume, decision] =
+    if (localPreviewEnabled()) {
+        const preview = previewReview(id)
+        if (!preview) throw new Error("No applicant to review.")
+        return { ...preview, reviewerScores: new Map() }
+    }
+    const currentUser = unwrap(await AuthService.getAuthRoles())
+    const [registration, details, applicants, staff, resume, decision] =
         await Promise.all([
             RegistrationService.getRegistrationUseridById({ path: { id } }),
             AdmissionService.getAdmissionReviewById({ path: { id } }),
             AdmissionService.getAdmissionApplicants(),
-            AuthService.getAuthRolesListInfoByRole({ path: { role: "STAFF" } }),
-            AuthService.getAuthRoles(),
+            hasAdminAccess(currentUser.roles)
+                ? AuthService.getAuthRolesListInfoByRole({
+                      path: { role: "STAFF" },
+                  })
+                : null,
             ResumeService.getResumeDownloadById({ path: { id } }),
             loadReviewDecision(id),
         ])
 
-    const row = unwrap(applicants).find((a) => a.userId === id)
-    const currentUser = unwrap(me)
+    const allRows = unwrap(applicants)
+    const row = allRows.find((a) => a.userId === id)
     const reg = unwrap(registration)
     const reviewDetails = unwrap(details)
     const resumeUrl = resume.error ? null : (resume.data?.url ?? null)
@@ -98,10 +113,13 @@ export async function loadReview(id: string): Promise<ReviewData> {
         track: applicantTrack(reg, decision),
         // Pending (unscored) reviewers appear here, not in the review details.
         reviewers: row?.reviewers ?? [],
+        reviewerScores: hasAdminAccess(currentUser.roles)
+            ? reviewerZScores(allRows, row?.reviewers ?? [])
+            : new Map(),
         // A missing resume is not fatal; the page shows a note instead.
         resumeUrl,
         resumeError: resumeUrl ? null : resumeMessage(resume.response?.status),
-        staff: unwrap(staff).userInfo,
+        staff: staff ? unwrap(staff).userInfo : [],
         myId: currentUser.id,
         myRoles: currentUser.roles,
     }

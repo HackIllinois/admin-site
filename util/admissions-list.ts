@@ -351,3 +351,15 @@ export function aiScoreText(
     const ownReview = row.reviewers.find((r) => r.reviewerId === adminId)
     return isScoredReview(ownReview) ? String(row.aiScore) : ""
 }
+
+// True when the signed-in reviewer has scored this application, on either
+// scale. Another reviewer's score does not count.
+export function gradedBy(
+    reviewers: Applicant["reviewers"] | undefined,
+    myId: string | null,
+): boolean {
+    if (!myId) return false
+    return (reviewers ?? []).some(
+        (v) => v.reviewerId === myId && isScoredReview(v),
+    )
+}
