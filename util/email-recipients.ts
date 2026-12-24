@@ -96,21 +96,65 @@ export function newsletterRecipients(subscribers: string[]): string[] {
     ]
 }
 
-type PreparedGroup =
+export type PreparedGroup =
+    | { kind: "decision"; label: string; count: number; invalidCount: number }
     | { kind: "registration"; label: string }
     | { kind: "newsletter"; listName: string; label: string; emails: string[] }
     | { kind: "tags"; label: string; emails: string[]; invalid: string[] }
 
+function skippedAddresses(count: number) {
+    return count
+        ? ` Skipping ${count} invalid ${count === 1 ? "address" : "addresses"}.`
+        : ""
+}
+
 export function groupConfirmation(group: PreparedGroup): string {
+    if (group.kind === "decision") {
+        const { count, label, invalidCount } = group
+        return `Send this decision email to ${count} ${count === 1 ? "recipient" : "recipients"} in ${label}?${skippedAddresses(invalidCount)} Successful sends will lock those applications. This cannot be undone.`
+    }
     const audience =
         group.kind === "registration"
             ? "registration_submissions (submissions matched to attendee profiles)"
             : `${group.emails.length} recipients in ${group.label}`
     const skipped =
-        group.kind === "tags" && group.invalid.length
-            ? ` Skipping ${group.invalid.length} invalid ${group.invalid.length === 1 ? "address" : "addresses"}.`
-            : ""
+        group.kind === "tags" ? skippedAddresses(group.invalid.length) : ""
     return `Send this email to ${audience}?${skipped} This cannot be undone.`
+}
+
+// The server checks the same unsent recipients again before it sends or locks anything.
+export async function sendDecisionEmail(
+    tags: ApplicantTag[],
+    message: { subject: string; body: string },
+    confirm: (group: PreparedGroup) => boolean,
+) {
+    if (!tags.length || tags.includes("IN_REVIEW"))
+        throw new Error(
+            "Select at least one decision tag and remove In review.",
+        )
+    const { count, invalidCount, version } = handleError(
+        await AdmissionService.postAdmissionDecisionEmailPreview({
+            body: { tags },
+        }),
+    )
+    if (!count)
+        throw new Error(
+            `There are no unsent decisions with valid addresses.${skippedAddresses(invalidCount)} No email was sent.`,
+        )
+    if (
+        !confirm({
+            kind: "decision",
+            label: tags.map(tagLabel).join(", "),
+            count,
+            invalidCount,
+        })
+    )
+        return null
+    return handleError(
+        await AdmissionService.postAdmissionDecisionEmail({
+            body: { tags, version, ...message },
+        }),
+    )
 }
 
 /** Resolve newsletter subscribers immediately before confirmation. Never fall
