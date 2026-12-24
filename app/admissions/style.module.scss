@@ -354,14 +354,14 @@
 }
 
 .table {
-    min-width: 1200px;
+    min-width: 1320px;
 }
 
 .gridRow {
     display: grid;
     grid-template-columns:
         minmax(210px, 2fr) minmax(150px, 1.5fr) minmax(110px, 1fr) 70px 90px
-        80px 150px 230px;
+        80px 110px 150px 230px;
     gap: 12px;
     padding: 12px 20px;
     align-items: center;
@@ -371,7 +371,7 @@
 .selectable {
     grid-template-columns:
         20px minmax(210px, 2fr) minmax(150px, 1.5fr) minmax(110px, 1fr) 70px
-        90px 80px 150px 230px;
+        90px 80px 110px 150px 230px;
 }
 
 .checkCell {
@@ -526,6 +526,25 @@
     background: $selected-bg;
     border-radius: 4px;
     padding: 1px 5px;
+}
+
+.locked {
+    font-size: 11px;
+    font-weight: 600;
+    color: $text-muted;
+    background: $hover-bg;
+    border: 1px solid $border;
+    border-radius: 4px;
+    padding: 1px 5px;
+}
+
+.amountInput {
+    width: 90px;
+    border: none;
+    outline: none;
+    background: transparent;
+    font: inherit;
+    font-size: 14px;
 }
 
 .edited {

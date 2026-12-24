@@ -3,9 +3,11 @@ import {
     AuthService,
     RegistrationService,
     ResumeService,
+    type AiGradeRequest,
     type Applicant,
     type ApplicantTag,
     type ApplicantsReviewerAssignRequest,
+    type ApplicantsTagUpdateRequest,
     type ApplicationReviewDetails,
     type RegistrationApplicationDraft,
     type Role,
@@ -134,6 +136,25 @@ export async function bulkAssignReviewer(
         await AdmissionService.putAdmissionApplicantsReviewers({
             body: request,
         }),
+    )
+}
+
+// Admin only. Grades up to `limit` of the given applications with AI
+export async function aiGrade(request: AiGradeRequest) {
+    return unwrap(
+        await AdmissionService.postAdmissionAiGrade({ body: request }),
+    )
+}
+
+// Admin only. Gives every graded application its final grade and locks it
+export async function finalizeGrades() {
+    return unwrap(await AdmissionService.postAdmissionFinalize())
+}
+
+// Admin only. Sets one tag on many applicants; never emails them
+export async function bulkSetTag(request: ApplicantsTagUpdateRequest) {
+    return unwrap(
+        await AdmissionService.putAdmissionApplicantsTag({ body: request }),
     )
 }
 

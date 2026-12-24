@@ -16,6 +16,7 @@ import {
 import { mergeReviewComment, parseReviewComment } from "@/util/review-comment"
 import { assignableReviewers, reviewerRows } from "@/util/review-reviewers"
 import { hasAdminAccess } from "@/util/staff-access"
+import { finalGradeText } from "@/util/finalize-grades"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useCallback, useEffect, useState } from "react"
@@ -246,6 +247,11 @@ export function ReviewPage() {
     const onSave = async () => {
         if (!data) return
         const { details } = data
+        // The server refuses too; this keeps the message friendly
+        if (details.locked && !hasAdminAccess(data.myRoles)) {
+            setSaveError("Grades are finalized. Only admins can change them.")
+            return
+        }
         if (technical === null || passion === null) {
             setSaveError("Pick technical and passion scores before saving.")
             return
@@ -326,6 +332,8 @@ export function ReviewPage() {
     const reviewers = reviewerRows(data.reviewers, names, data.myId)
     const assigned = new Set(reviewers.map((r) => r.reviewerId))
     const canManageReviewers = hasAdminAccess(data.myRoles)
+    // Finalized applications are read-only for everyone but admins
+    const lockedForMe = data.details.locked && !canManageReviewers
     const addable = canManageReviewers
         ? assignableReviewers(data.staff, assigned, data.myId)
         : []
@@ -372,6 +380,19 @@ export function ReviewPage() {
                             <div>
                                 <dt>Rubric average</dt>
                                 <dd>{formatHumanTotal(data.humanTotal)}</dd>
+                            </div>
+                            <div>
+                                <dt title="0.3 × AI score + 0.7 × normalized rubric score">
+                                    Final grade
+                                </dt>
+                                <dd>
+                                    {finalGradeText(data.details.finalGrade)}
+                                    {data.details.locked ? (
+                                        <span className={styles.lockedPill}>
+                                            Locked
+                                        </span>
+                                    ) : null}
+                                </dd>
                             </div>
                             <div>
                                 <dt>Interest</dt>
@@ -494,7 +515,7 @@ export function ReviewPage() {
                             data.details.referral,
                         )}
                         legacyScore={myLegacyScore}
-                        disabled={saving}
+                        disabled={saving || lockedForMe}
                         onTechnical={setTechnical}
                         onPassion={setPassion}
                         onBooster={(key, on) =>
@@ -511,6 +532,7 @@ export function ReviewPage() {
                         notes={notes}
                         saving={saving}
                         busy={busy}
+                        locked={lockedForMe}
                         onTag={setTag}
                         onReimbursement={setReimbursement}
                         onAddReviewer={(rid) =>

@@ -15,6 +15,8 @@ type Props = {
     notes: string
     saving: boolean
     busy: boolean
+    // Grades are finalized and only admins can change them
+    locked: boolean
     onTag: (tag: ApplicantTag) => void
     onReimbursement: (value: string) => void
     onAddReviewer: (reviewerId: string) => void
@@ -25,6 +27,8 @@ type Props = {
 
 export function DecisionCard(props: Props) {
     const disabled = props.saving || props.busy
+    // Reviewer changes stay available to admins, who are never locked out
+    const editDisabled = props.saving || props.locked
 
     return (
         <div className={styles.card}>
@@ -36,7 +40,7 @@ export function DecisionCard(props: Props) {
                         type="button"
                         role="radio"
                         aria-checked={props.tag === t}
-                        disabled={props.saving}
+                        disabled={editDisabled}
                         className={styles.tagRow}
                         onClick={() => props.onTag(t)}
                     >
@@ -55,7 +59,7 @@ export function DecisionCard(props: Props) {
                             type="number"
                             min={0}
                             value={props.reimbursement}
-                            disabled={props.saving}
+                            disabled={editDisabled}
                             onChange={(e) =>
                                 props.onReimbursement(e.target.value)
                             }
@@ -122,16 +126,23 @@ export function DecisionCard(props: Props) {
                 <textarea
                     rows={3}
                     value={props.notes}
-                    disabled={props.saving}
+                    disabled={editDisabled}
                     placeholder="Only staff see this"
                     onChange={(e) => props.onNotes(e.target.value)}
                 />
             </label>
 
+            {props.locked ? (
+                <p className={styles.lockedNote} role="note">
+                    Grades are finalized. Only admins can change this
+                    applicant&apos;s scores or tag.
+                </p>
+            ) : null}
+
             <button
                 type="button"
                 className={styles.save}
-                disabled={disabled}
+                disabled={disabled || props.locked}
                 onClick={props.onSave}
             >
                 {props.saving ? "Saving…" : "Save & next applicant"}
