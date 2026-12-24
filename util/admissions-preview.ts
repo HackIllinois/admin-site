@@ -1,8 +1,21 @@
-import type { ApplicantReferral } from "@/generated"
+import type {
+    ApplicantReferral,
+    ApplicationReview,
+    RegistrationApplicationDraft,
+    Role,
+    UserInfo,
+} from "@/generated"
 import type { ApplicantListRow } from "./admissions-list"
 import { NO_REFERRAL } from "./referral"
-import { rubricTotal, type ReviewBoosters } from "./review-rubric"
+import {
+    isScoredReview,
+    rubricTotal,
+    type ReviewBoosters,
+} from "./review-rubric"
 import { APPLICANT_TRACKS } from "./applicant-tracks"
+
+// Signed-in reviewer in the local preview, so the Graded mark shows there
+export const PREVIEW_MY_ID = "reviewer-001"
 
 const previewProfiles = [
     { name: "Jamie Park", school: "Northstar University" },
@@ -243,3 +256,101 @@ export const admissionsPreviewApplicants: ApplicantListRow[] = previewRows.map(
                 : APPLICANT_TRACKS[index % APPLICANT_TRACKS.length],
     }),
 )
+
+const PREVIEW_STAFF: UserInfo[] = previewReviewers.map((r) => ({
+    userId: r.reviewerId,
+    name: r.name,
+    email: `${r.reviewerId}@example.test`,
+}))
+
+const EMPTY_BOOSTERS: NonNullable<ApplicationReview["boosters"]> = {
+    projects: false,
+    bigCompany: false,
+    influencer: false,
+    hackathonWinner: false,
+    referral: false,
+    autoReferral: false,
+    fourPlusHackathons: false,
+    hackathons: false,
+}
+
+export type PreviewReview = {
+    id: string
+    registration: RegistrationApplicationDraft
+    details: {
+        reviews: ApplicationReview[]
+        humanTotal: number | null
+        referral: ApplicantReferral
+        aiScore: number | null
+        aiReasons: string[]
+        aiGradedAt: number | null
+        finalScore: number | null
+        finalScoreSetBy: string | null
+        finalScoreSetAt: number | null
+    }
+    humanTotal: number | null
+    tag: ApplicantListRow["tag"]
+    track: NonNullable<ApplicantListRow["track"]> | null
+    reviewers: ApplicantListRow["reviewers"]
+    resumeUrl: null
+    resumeError: string
+    staff: UserInfo[]
+    myId: string
+    myRoles: Role[]
+}
+
+export function previewNextId(): string {
+    return admissionsPreviewApplicants[0]?.userId ?? "preview-001"
+}
+
+// Sample review for local preview. Saving stays disabled in the page.
+export function previewReview(id: string): PreviewReview | null {
+    const row = admissionsPreviewApplicants.find((r) => r.userId === id)
+    if (!row) return null
+    const [firstName, ...rest] = row.name.split(" ")
+    return {
+        id,
+        registration: {
+            userId: id,
+            firstName,
+            lastName: rest.join(" ") || "Applicant",
+            email: row.email,
+            school: row.school,
+            major: "Computer Science",
+            graduate: "2028",
+            hackathonsParticipated: "2",
+            interestSoftware: row.interest?.software ? "2" : "0",
+            interestHardware: row.interest?.hardware ? "2" : "0",
+            application1: "A class project that tracks campus events.",
+            application2: "I would make the campus map easier to search.",
+            application3: "I want to meet people and ship something small.",
+        },
+        details: {
+            reviews: row.reviewers.filter(isScoredReview).map((r) => ({
+                score: r.score,
+                technical: r.technical,
+                passion: r.passion,
+                boosters: r.boosters ?? EMPTY_BOOSTERS,
+                total: r.total,
+                reviewerId: r.reviewerId,
+            })),
+            humanTotal: row.humanTotal,
+            referral: row.referral ?? NO_REFERRAL,
+            aiScore: row.aiScore,
+            aiReasons: row.aiScore === null ? [] : ["Clear project writeup"],
+            aiGradedAt: row.aiScore === null ? null : 1_735_689_600_000,
+            finalScore: row.finalScore,
+            finalScoreSetBy: null,
+            finalScoreSetAt: null,
+        },
+        humanTotal: row.humanTotal,
+        tag: row.tag,
+        track: row.track ?? null,
+        reviewers: row.reviewers,
+        resumeUrl: null,
+        resumeError: "Local preview has no resume.",
+        staff: PREVIEW_STAFF,
+        myId: PREVIEW_MY_ID,
+        myRoles: ["STAFF"],
+    }
+}

@@ -30,6 +30,7 @@
 }
 
 .columns {
+    container-type: inline-size;
     display: flex;
     flex-wrap: wrap;
     gap: 20px;
@@ -37,6 +38,7 @@
 }
 
 .main {
+    align-self: stretch;
     flex: 999 1 520px;
     min-width: 0;
     display: flex;
@@ -54,6 +56,12 @@
     @include phone {
         max-width: none;
     }
+}
+
+.reviewTools {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
 }
 
 .card {
@@ -213,7 +221,73 @@
     text-align: center;
 }
 
+// Pin the two columns only when they fit (520px + 20px gap + 340px).
+@container (min-width: 880px) {
+    @media (min-height: 540px) {
+        .side {
+            position: sticky;
+            top: 16px;
+            max-height: calc(100dvh - 64px);
+            gap: 12px;
+
+            .card {
+                padding-block: 12px;
+                gap: 10px;
+            }
+
+            .booster {
+                padding-block: 6px;
+            }
+
+            > .card,
+            > .error {
+                flex: none;
+            }
+
+            textarea {
+                max-height: 25dvh;
+            }
+        }
+
+        // Let long decision controls scroll without pushing the notes off screen.
+        .reviewTools {
+            overflow-y: auto;
+
+            > .card {
+                flex: none;
+            }
+        }
+    }
+
+    .answers {
+        position: sticky;
+        top: 16px;
+        max-height: calc(100dvh - 64px);
+        box-sizing: border-box;
+        overflow-y: auto;
+        padding-block: 0;
+
+        > :first-child {
+            margin-top: 20px;
+        }
+
+        .answer {
+            flex: none;
+            padding-bottom: 8px;
+
+            h3 {
+                position: sticky;
+                top: 0;
+                padding-block: 8px;
+                background: $surface;
+            }
+        }
+    }
+}
+
 .answer {
+    overflow-wrap: anywhere;
+
     h3 {
         margin: 0 0 6px;
         font-size: 14px;
@@ -337,6 +411,29 @@
     justify-content: space-between;
     font-size: 12px;
     color: $text-subtle;
+}
+
+// Tags only mark an applicant until decisions go out
+.tagNote {
+    margin: 0;
+    padding: 8px 10px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #8a5a00;
+    background: #fff6db;
+    border: 1px solid #f3dc9a;
+    border-radius: $radius-control;
+}
+
+.graded {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    color: #16733f;
+    background: #e6f6ec;
+    border: 1px solid #b8e3c8;
+    white-space: nowrap;
 }
 
 .stack {
@@ -618,4 +715,6 @@
     font-family: $font-mono;
     font-size: 12px;
     color: $text-subtle;
+    white-space: nowrap;
+    flex-shrink: 0;
 }

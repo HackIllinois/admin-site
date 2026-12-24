@@ -8,6 +8,10 @@ export function hasAdminAccess(roles: readonly unknown[]) {
     return roles.includes("ADMIN")
 }
 
+export function requiresAdmin(pathname: string) {
+    return ["/email", "/newsletters"].includes(pathname.replace(/\/$/, ""))
+}
+
 export function signInUrl(currentUrl: string, provider = "google") {
     if (process.env.NEXT_PUBLIC_API_URL !== undefined) return "/account"
 
@@ -19,6 +23,7 @@ export function signInUrl(currentUrl: string, provider = "google") {
 export async function staffAccess(
     session: string | undefined,
     fetchRoles: typeof fetch = fetch,
+    pathname = "/admissions",
 ) {
     if (!session) return "sign-in"
 
@@ -39,7 +44,10 @@ export async function staffAccess(
 
         const data = await response.json()
         if (!Array.isArray(data?.roles)) return "unavailable"
-        return hasStaffAccess(data.roles) ? "staff" : "forbidden"
+        const allowed = requiresAdmin(pathname)
+            ? hasAdminAccess
+            : hasStaffAccess
+        return allowed(data.roles) ? "staff" : "forbidden"
     } catch {
         return "unavailable"
     }
