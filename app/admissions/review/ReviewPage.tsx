@@ -38,36 +38,8 @@ import { TagPill, TrackPill } from "./TagPill"
 import { applicantInterest, interestLabel } from "@/util/applicant-interest"
 import { externalUrl } from "@/util/external-url"
 import { autoReferralReason, referralLines } from "@/util/referral"
+import { applicationQuestions } from "@/util/admissions/questions"
 import styles from "./style.module.scss"
-
-const ANSWERS: {
-    key:
-        | "application1"
-        | "application2"
-        | "application3"
-        | "applicationOptional"
-        | "hardwareInterest"
-        | "firstHackathonReason"
-        | "eventSuggestions"
-    title: string
-}[] = [
-    {
-        key: "application1",
-        title: "Tell us about a project you have enjoyed working on, technical or non-technical.",
-    },
-    {
-        key: "application2",
-        title: "Pick a product you like: what's one thing you'd change to make it better and why?",
-    },
-    {
-        key: "application3",
-        title: "Why are you interested in attending hackathons, and what do you hope to gain out of HackIllinois?",
-    },
-    { key: "applicationOptional", title: "Optional question" },
-    { key: "hardwareInterest", title: "Hardware interest" },
-    { key: "firstHackathonReason", title: "Why this is their first hackathon" },
-    { key: "eventSuggestions", title: "Event suggestions" },
-]
 
 export function ReviewPage() {
     const router = useRouter()
@@ -478,10 +450,22 @@ export function ReviewPage() {
                         )}
                     </div>
 
-                    <div className={styles.card}>
-                        <h2 className={styles.cardTitle}>WRITTEN ANSWERS</h2>
-                        {ANSWERS.map(({ key, title }) => {
+                    <section
+                        className={`${styles.card} ${styles.answers}`}
+                        aria-labelledby="written-answers"
+                        tabIndex={0}
+                    >
+                        <h2 className={styles.cardTitle} id="written-answers">
+                            WRITTEN ANSWERS
+                        </h2>
+                        {applicationQuestions.map(({ key, title }) => {
                             const text = reg[key]
+                            if (
+                                !text &&
+                                (key === "hardwareInterest" ||
+                                    key === "firstHackathonReason")
+                            )
+                                return null
                             return (
                                 <div key={key} className={styles.answer}>
                                     <h3>{title}</h3>
@@ -495,7 +479,7 @@ export function ReviewPage() {
                                 </div>
                             )
                         })}
-                    </div>
+                    </section>
                 </section>
 
                 <aside className={styles.side}>

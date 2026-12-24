@@ -30,6 +30,7 @@
 }
 
 .columns {
+    container-type: inline-size;
     display: flex;
     flex-wrap: wrap;
     gap: 20px;
@@ -37,6 +38,7 @@
 }
 
 .main {
+    align-self: stretch;
     flex: 999 1 520px;
     min-width: 0;
     display: flex;
@@ -213,7 +215,37 @@
     text-align: center;
 }
 
+// Pin the answers only when both columns fit (520px + 20px gap + 340px).
+@container (min-width: 880px) {
+    .answers {
+        position: sticky;
+        top: 16px;
+        max-height: calc(100dvh - 64px);
+        box-sizing: border-box;
+        overflow-y: auto;
+        padding-block: 0;
+
+        > :first-child {
+            margin-top: 20px;
+        }
+
+        .answer {
+            flex: none;
+            padding-bottom: 8px;
+
+            h3 {
+                position: sticky;
+                top: 0;
+                padding-block: 8px;
+                background: $surface;
+            }
+        }
+    }
+}
+
 .answer {
+    overflow-wrap: anywhere;
+
     h3 {
         margin: 0 0 6px;
         font-size: 14px;
