@@ -85,6 +85,10 @@ export type Applicant = {
      */
     aiGradeFailed: boolean;
     tag: ApplicantTag;
+    decisionLock?: {
+        state: 'sending' | 'sent';
+        version: number;
+    };
 };
 
 export type ApplicantEmails = {
@@ -509,6 +513,13 @@ export type CreateEventRequest = {
 
 export type CreateSponsorRequest = {
     email: SponsorEmail;
+};
+
+export type DecisionCorrectionRequest = {
+    reason: string;
+    version: number;
+    decision?: ApplicantTagUpdateRequest;
+    review?: ApplicationReviewRequest;
 };
 
 export type DecisionStatistic = {
@@ -1690,11 +1701,18 @@ export type PutAdmissionApplicantsReviewersData = {
 
 export type PutAdmissionApplicantsReviewersErrors = {
     /**
-     * The reviewer is not a staff member
+     * The reviewer is neither staff nor an admin
      */
     400: {
         error: 'ReviewerNotStaff';
         message: 'The reviewer must be a staff member or admin';
+    };
+    /**
+     * Application locked for a decision email, or stale correction
+     */
+    409: {
+        error: 'DecisionLocked';
+        message: 'This application is locked or has changed. Reload it before making a correction.';
     };
 };
 
@@ -1708,6 +1726,45 @@ export type PutAdmissionApplicantsReviewersResponses = {
 };
 
 export type PutAdmissionApplicantsReviewersResponse = PutAdmissionApplicantsReviewersResponses[keyof PutAdmissionApplicantsReviewersResponses];
+
+export type PutAdmissionApplicantsByIdCorrectionData = {
+    body?: DecisionCorrectionRequest;
+    path: {
+        id: UserId;
+    };
+    query?: never;
+    url: '/admission/applicants/{id}/correction/';
+};
+
+export type PutAdmissionApplicantsByIdCorrectionErrors = {
+    /**
+     * Application missing
+     */
+    404: {
+        error: 'NotFound';
+        message: "Couldn't find your registration";
+    };
+    /**
+     * Application locked for a decision email, or stale correction
+     */
+    409: {
+        error: 'DecisionLocked';
+        message: 'This application is locked or has changed. Reload it before making a correction.';
+    };
+};
+
+export type PutAdmissionApplicantsByIdCorrectionError = PutAdmissionApplicantsByIdCorrectionErrors[keyof PutAdmissionApplicantsByIdCorrectionErrors];
+
+export type PutAdmissionApplicantsByIdCorrectionResponses = {
+    /**
+     * Correction saved
+     */
+    200: {
+        success: true;
+    };
+};
+
+export type PutAdmissionApplicantsByIdCorrectionResponse = PutAdmissionApplicantsByIdCorrectionResponses[keyof PutAdmissionApplicantsByIdCorrectionResponses];
 
 export type PutAdmissionApplicantsByIdTagData = {
     body?: ApplicantTagUpdateRequest;
@@ -1725,6 +1782,13 @@ export type PutAdmissionApplicantsByIdTagErrors = {
     404: {
         error: 'NotFound';
         message: "Couldn't find your registration";
+    };
+    /**
+     * Application locked for a decision email, or stale correction
+     */
+    409: {
+        error: 'DecisionLocked';
+        message: 'This application is locked or has changed. Reload it before making a correction.';
     };
 };
 
@@ -1846,6 +1910,13 @@ export type PutAdmissionReviewByIdErrors = {
         error: 'NotFound';
         message: "Couldn't find your registration";
     };
+    /**
+     * Application locked for a decision email, or stale correction
+     */
+    409: {
+        error: 'DecisionLocked';
+        message: 'This application is locked or has changed. Reload it before making a correction.';
+    };
 };
 
 export type PutAdmissionReviewByIdError = PutAdmissionReviewByIdErrors[keyof PutAdmissionReviewByIdErrors];
@@ -1872,7 +1943,7 @@ export type PutAdmissionReviewByIdReviewersData = {
 
 export type PutAdmissionReviewByIdReviewersErrors = {
     /**
-     * The reviewer is not a staff member
+     * The reviewer is neither staff nor an admin
      */
     400: {
         error: 'ReviewerNotStaff';
@@ -1884,6 +1955,13 @@ export type PutAdmissionReviewByIdReviewersErrors = {
     404: {
         error: 'NotFound';
         message: "Couldn't find your registration";
+    };
+    /**
+     * Application locked for a decision email, or stale correction
+     */
+    409: {
+        error: 'DecisionLocked';
+        message: 'This application is locked or has changed. Reload it before making a correction.';
     };
 };
 
@@ -1919,11 +1997,14 @@ export type DeleteAdmissionReviewByIdReviewersByReviewerIdErrors = {
         message: "Couldn't find your registration";
     };
     /**
-     * The reviewer has already scored the application
+     * The application is locked or the reviewer has already scored it
      */
     409: {
         error: 'ReviewAlreadyScored';
         message: 'This reviewer has already scored the application, so they cannot be removed';
+    } | {
+        error: 'DecisionLocked';
+        message: 'This application is locked or has changed. Reload it before making a correction.';
     };
 };
 
@@ -1977,7 +2058,7 @@ export type GetAdmissionRsvpStaffData = {
 
 export type GetAdmissionRsvpStaffResponses = {
     /**
-     * All admission rsvps
+     * Visible admission decisions
      */
     200: Array<AdmissionDecision>;
 };
@@ -2077,6 +2158,20 @@ export type PutAdmissionUpdateErrors = {
     404: {
         error: 'NotFound';
         message: "Couldn't find your registration";
+    };
+    /**
+     * Application locked for a decision email, or stale correction
+     */
+    409: {
+        error: 'DecisionLocked';
+        message: 'This application is locked or has changed. Reload it before making a correction.';
+    };
+    /**
+     * One or more decision emails failed
+     */
+    502: {
+        error: 'DecisionEmailFailed';
+        message: 'Some decision emails failed. Reload to see which applications still need an email.';
     };
 };
 
@@ -5710,6 +5805,18 @@ export type GetResumeDownloadByIdData = {
     url: '/resume/download/{id}';
 };
 
+export type GetResumeDownloadByIdErrors = {
+    /**
+     * No assigned application was found
+     */
+    404: {
+        error: 'NotFound';
+        message: "Couldn't find your registration";
+    };
+};
+
+export type GetResumeDownloadByIdError = GetResumeDownloadByIdErrors[keyof GetResumeDownloadByIdErrors];
+
 export type GetResumeDownloadByIdResponses = {
     /**
      * The download url
@@ -7074,5 +7181,5 @@ export type PostVersionIosByVersionResponses = {
 export type PostVersionIosByVersionResponse = PostVersionIosByVersionResponses[keyof PostVersionIosByVersionResponses];
 
 export type ClientOptions = {
-    baseUrl: 'http://localhost:3000' | (string & {});
+    baseUrl: 'https://adonix.hackillinois.org' | (string & {});
 };

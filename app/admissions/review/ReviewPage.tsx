@@ -5,6 +5,7 @@ import {
     initials,
     parseReimbursement,
     shouldSendDecision,
+    tagRequest,
 } from "@/util/review-decision"
 import {
     hasFourPlusHackathons,
@@ -29,10 +30,12 @@ import {
     removeReviewer,
     submitRubric,
     submitTag,
+    submitCorrection,
     type ReviewData,
 } from "./api"
 import { gradedBy } from "@/util/admissions-list"
 import { localPreviewEnabled } from "@/util/local-preview"
+import { CorrectionNotice } from "./correction/CorrectionNotice"
 import { DecisionCard } from "./DecisionCard"
 import { ScoreCard } from "./ScoreCard"
 import { TagPill, TrackPill } from "./TagPill"
@@ -56,6 +59,9 @@ export function ReviewPage() {
     const [boosters, setBoosters] = useState<BoosterChecks>(NO_BOOSTERS)
     const [tag, setTag] = useState<ApplicantTag>("IN_REVIEW")
     const [reimbursement, setReimbursement] = useState("")
+    const [reason, setReason] = useState<string | null>(null)
+    const [corrected, setCorrected] = useState(false)
+    const [reviewChanged, setReviewChanged] = useState(false)
     const [notes, setNotes] = useState("")
     const [saving, setSaving] = useState(false)
     const [busy, setBusy] = useState(false)
@@ -69,7 +75,10 @@ export function ReviewPage() {
         setData(d)
         setSaving(false)
         setTag(d.tag)
-        setReimbursement("")
+        setReason(null)
+        setCorrected(false)
+        setReviewChanged(false)
+        setReimbursement(d.reimbursement?.toString() ?? "")
         // Earlier notes load into the box, so saving edits them, not erases them.
         setNotes(parseReviewComment(mine?.comment).notes)
         setSaveError(null)
@@ -146,6 +155,7 @@ export function ReviewPage() {
                 ? {
                       ...prev,
                       details: fresh.details,
+                      lock: fresh.lock,
                       reviewers: fresh.reviewers,
                       reviewerScores: fresh.reviewerScores,
                   }
@@ -203,7 +213,7 @@ export function ReviewPage() {
     }
 
     const changeReviewer = async (action: () => Promise<void>) => {
-        if (!data || !hasAdminAccess(data.myRoles)) {
+        if (!data || data.lock || !hasAdminAccess(data.myRoles)) {
             setSaveError("Only admins can reassign reviewers.")
             return
         }
@@ -220,21 +230,19 @@ export function ReviewPage() {
     }
 
     const onSave = async () => {
-        if (!data) return
-        if (localPreviewEnabled()) {
-            setSaveError("Local preview: actions are disabled.")
+        if (!data || saving || busy || localPreviewEnabled()) return
+        const admin = hasAdminAccess(data.myRoles)
+        if (data.lock && (!admin || data.lock.state !== "sent" || !reason))
             return
-        }
-        const { details } = data
-        if (technical === null || passion === null) {
-            setSaveError("Pick technical and passion scores before saving.")
+        const decisionChanged =
+            admin &&
+            shouldSendDecision(data.tag, tag, reimbursement, data.reimbursement)
+        if (data.lock && !decisionChanged && !reviewChanged) {
+            setSaveError("Change the decision or your review before saving.")
             return
         }
         let amount = 0
-        if (
-            tag === "ADMITTED_REIMBURSED" &&
-            shouldSendDecision(data.tag, tag, reimbursement)
-        ) {
+        if (decisionChanged && tag === "ADMITTED_REIMBURSED") {
             const parsed = parseReimbursement(reimbursement)
             if (parsed === null) {
                 setSaveError(
@@ -245,31 +253,47 @@ export function ReviewPage() {
             amount = parsed
         }
 
-        const mine = details.reviews.find((x) => x.reviewerId === data.myId)
-        // The rubric has no "changed the AI score" step; earlier reasons stay
-        const comment = mergeReviewComment(mine?.comment, {
-            edited: false,
-            reason: "",
-            notes,
-        })
-
-        setSaving(true)
-        setSaveError(null)
-        try {
-            await submitRubric(data.id, {
+        // A decision-only save must not add a review or change an existing score.
+        let review
+        if (reviewChanged || !decisionChanged) {
+            if (technical === null || passion === null) {
+                setSaveError("Pick technical and passion scores before saving.")
+                return
+            }
+            const mine = data.details.reviews.find(
+                (r) => r.reviewerId === data.myId,
+            )
+            const comment = mergeReviewComment(mine?.comment, {
+                edited: false,
+                reason: "",
+                notes,
+            })
+            review = {
                 technical,
                 passion,
                 boosters,
                 ...(comment ? { comment } : {}),
-            })
-            if (
-                hasAdminAccess(data.myRoles) &&
-                shouldSendDecision(data.tag, tag, reimbursement)
-            ) {
-                const saved = await submitTag(data.id, tag, amount)
-                setTag(saved)
-                setData((prev) => (prev ? { ...prev, tag: saved } : prev))
             }
+        }
+        setSaving(true)
+        setSaveError(null)
+        try {
+            if (data.lock?.state === "sent" && reason) {
+                await submitCorrection(data.id, {
+                    version: data.lock.version,
+                    reason,
+                    ...(decisionChanged && {
+                        decision: tagRequest(tag, amount),
+                    }),
+                    ...(review && { review }),
+                })
+                setReason(null)
+                applyData(await loadReview(data.id))
+                setCorrected(true)
+                return
+            }
+            if (review) await submitRubric(data.id, review)
+            if (decisionChanged) await submitTag(data.id, tag, amount)
             router.push("/admissions/review")
         } catch (e) {
             setSaveError(errorMessage(e))
@@ -311,6 +335,7 @@ export function ReviewPage() {
     const assigned = new Set(reviewers.map((r) => r.reviewerId))
     const isAdmin = hasAdminAccess(data.myRoles)
     const showAi = isAdmin && isScoredReview(myReview)
+    const readOnly = localPreviewEnabled() || Boolean(data.lock && !reason)
     const addable = isAdmin
         ? assignableReviewers(data.staff, assigned, data.myId)
         : []
@@ -511,9 +536,28 @@ export function ReviewPage() {
                         onRemoveReviewer={(rid) =>
                             changeReviewer(() => removeReviewer(data.id, rid))
                         }
-                        onNotes={setNotes}
+                        readOnly={readOnly}
+                        onCancel={reason ? () => applyData(data) : undefined}
+                        onNotes={(value) => {
+                            setReviewChanged(true)
+                            setNotes(value)
+                        }}
                         onSave={onSave}
                     >
+                        {data.lock && (
+                            <CorrectionNotice
+                                key={data.id}
+                                lock={data.lock}
+                                admin={isAdmin}
+                                activeReason={reason}
+                                saved={corrected}
+                                onEdit={(value) => {
+                                    setReason(value)
+                                    setCorrected(false)
+                                    setSaveError(null)
+                                }}
+                            />
+                        )}
                         <ScoreCard
                             aiScore={showAi ? data.details.aiScore : null}
                             aiReasons={showAi ? data.details.aiReasons : []}
@@ -528,12 +572,19 @@ export function ReviewPage() {
                                 data.details.referral,
                             )}
                             legacyScore={myLegacyScore}
-                            disabled={saving || localPreviewEnabled()}
-                            onTechnical={setTechnical}
-                            onPassion={setPassion}
-                            onBooster={(key, on) =>
+                            disabled={saving || readOnly}
+                            onTechnical={(value) => {
+                                setReviewChanged(true)
+                                setTechnical(value)
+                            }}
+                            onPassion={(value) => {
+                                setReviewChanged(true)
+                                setPassion(value)
+                            }}
+                            onBooster={(key, on) => {
+                                setReviewChanged(true)
                                 setBoosters((prev) => ({ ...prev, [key]: on }))
-                            }
+                            }}
                         />
                     </DecisionCard>
                     {saveError ? (
