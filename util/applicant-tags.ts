@@ -10,7 +10,7 @@ export const APPLICANT_TAGS: ApplicantTag[] = [
 
 // Saving a tag stores it and emails no one. Decisions go out later.
 export const TAG_NOTE =
-    "These tags are marks only. Admitted does not admit anyone yet. Saving sends no email, and nothing is final until decisions go out."
+    "Mark each applicant Waitlisted as soon as you finish reviewing them. These tags are marks only. Admitted does not admit anyone yet. Saving sends no email, and nothing is final until decisions go out."
 
 const LABELS: Record<ApplicantTag, string> = {
     IN_REVIEW: "In review",
