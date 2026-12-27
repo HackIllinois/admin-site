@@ -89,9 +89,15 @@ export type Applicant = {
      * Admin only. Published Travel cap from residence, or null if the location needs review.
      */
     reimbursementCap?: number | null;
+    /**
+     * Present once a decision email is sending or sent. Grades are final from then on.
+     */
     decisionLock?: {
         state: 'sending' | 'sent';
-        version: number;
+        /**
+         * False after only a waitlist email, when an admin can still change the tag
+         */
+        tagFinal: boolean;
     };
 };
 
@@ -517,13 +523,6 @@ export type CreateEventRequest = {
 
 export type CreateSponsorRequest = {
     email: SponsorEmail;
-};
-
-export type DecisionCorrectionRequest = {
-    reason: string;
-    version: number;
-    decision?: ApplicantTagUpdateRequest;
-    review?: ApplicationReviewRequest;
 };
 
 export type DecisionEmailPreview = {
@@ -1728,11 +1727,11 @@ export type PutAdmissionApplicantsReviewersErrors = {
         message: 'The reviewer must be a staff member or admin';
     };
     /**
-     * Application locked for a decision email, or stale correction
+     * Locked because a decision email was sent or is being sent
      */
     409: {
         error: 'DecisionLocked';
-        message: 'This application is locked or has changed. Reload it before making a correction.';
+        message: 'A decision email was sent or is being sent, so this can no longer be changed.';
     };
 };
 
@@ -1746,52 +1745,6 @@ export type PutAdmissionApplicantsReviewersResponses = {
 };
 
 export type PutAdmissionApplicantsReviewersResponse = PutAdmissionApplicantsReviewersResponses[keyof PutAdmissionApplicantsReviewersResponses];
-
-export type PutAdmissionApplicantsByIdCorrectionData = {
-    body?: DecisionCorrectionRequest;
-    path: {
-        id: UserId;
-    };
-    query?: never;
-    url: '/admission/applicants/{id}/correction/';
-};
-
-export type PutAdmissionApplicantsByIdCorrectionErrors = {
-    /**
-     * The residence has no matching Travel cap or the amount is outside the allowed range
-     */
-    400: {
-        error: 'InvalidReimbursement';
-        message: "Check the applicant's residence and enter an amount within the published Travel cap.";
-    };
-    /**
-     * Application missing
-     */
-    404: {
-        error: 'NotFound';
-        message: "Couldn't find your registration";
-    };
-    /**
-     * Application locked for a decision email, or stale correction
-     */
-    409: {
-        error: 'DecisionLocked';
-        message: 'This application is locked or has changed. Reload it before making a correction.';
-    };
-};
-
-export type PutAdmissionApplicantsByIdCorrectionError = PutAdmissionApplicantsByIdCorrectionErrors[keyof PutAdmissionApplicantsByIdCorrectionErrors];
-
-export type PutAdmissionApplicantsByIdCorrectionResponses = {
-    /**
-     * Correction saved
-     */
-    200: {
-        success: true;
-    };
-};
-
-export type PutAdmissionApplicantsByIdCorrectionResponse = PutAdmissionApplicantsByIdCorrectionResponses[keyof PutAdmissionApplicantsByIdCorrectionResponses];
 
 export type PutAdmissionApplicantsByIdTagData = {
     body?: ApplicantTagUpdateRequest;
@@ -1811,6 +1764,13 @@ export type PutAdmissionApplicantsByIdTagErrors = {
         message: "Check the applicant's residence and enter an amount within the published Travel cap.";
     };
     /**
+     * Only admins can make this tag change
+     */
+    403: {
+        error: 'TagAdminOnly';
+        message: 'Staff can only move an applicant from In review to Waitlisted. Ask an admin for any other tag change.';
+    };
+    /**
      * Couldn't find the application
      */
     404: {
@@ -1818,11 +1778,11 @@ export type PutAdmissionApplicantsByIdTagErrors = {
         message: "Couldn't find your registration";
     };
     /**
-     * Application locked for a decision email, or stale correction
+     * Locked because a decision email was sent or is being sent
      */
     409: {
         error: 'DecisionLocked';
-        message: 'This application is locked or has changed. Reload it before making a correction.';
+        message: 'A decision email was sent or is being sent, so this can no longer be changed.';
     };
 };
 
@@ -2008,11 +1968,11 @@ export type PutAdmissionReviewByIdErrors = {
         message: "Couldn't find your registration";
     };
     /**
-     * Application locked for a decision email, or stale correction
+     * Locked because a decision email was sent or is being sent
      */
     409: {
         error: 'DecisionLocked';
-        message: 'This application is locked or has changed. Reload it before making a correction.';
+        message: 'A decision email was sent or is being sent, so this can no longer be changed.';
     };
 };
 
@@ -2054,11 +2014,11 @@ export type PutAdmissionReviewByIdReviewersErrors = {
         message: "Couldn't find your registration";
     };
     /**
-     * Application locked for a decision email, or stale correction
+     * Locked because a decision email was sent or is being sent
      */
     409: {
         error: 'DecisionLocked';
-        message: 'This application is locked or has changed. Reload it before making a correction.';
+        message: 'A decision email was sent or is being sent, so this can no longer be changed.';
     };
 };
 
@@ -2101,7 +2061,7 @@ export type DeleteAdmissionReviewByIdReviewersByReviewerIdErrors = {
         message: 'This reviewer has already scored the application, so they cannot be removed';
     } | {
         error: 'DecisionLocked';
-        message: 'This application is locked or has changed. Reload it before making a correction.';
+        message: 'A decision email was sent or is being sent, so this can no longer be changed.';
     };
 };
 
@@ -2264,11 +2224,11 @@ export type PutAdmissionUpdateErrors = {
         message: "Couldn't find your registration";
     };
     /**
-     * Application locked for a decision email, or stale correction
+     * Locked because a decision email was sent or is being sent
      */
     409: {
         error: 'DecisionLocked';
-        message: 'This application is locked or has changed. Reload it before making a correction.';
+        message: 'A decision email was sent or is being sent, so this can no longer be changed.';
     };
     /**
      * One or more decision emails failed

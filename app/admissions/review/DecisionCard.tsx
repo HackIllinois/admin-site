@@ -1,5 +1,6 @@
 import type { ApplicantTag, UserInfo } from "@/generated"
 import { APPLICANT_TAGS, TAG_NOTE } from "@/util/applicant-tags"
+import { canSetTag } from "@/util/admissions/tag-rules"
 import { canRemoveReviewer } from "@/util/review-decision"
 import { reviewerChoiceLabel, type ReviewerRow } from "@/util/review-reviewers"
 import { TagPill } from "./TagPill"
@@ -8,6 +9,7 @@ import styles from "./style.module.scss"
 type Props = {
     children: React.ReactNode
     tag: ApplicantTag
+    savedTag: ApplicantTag
     reimbursement: string
     reimbursementCap?: number | null
     requestedTravel?: boolean
@@ -18,8 +20,12 @@ type Props = {
     isAdmin: boolean
     myId: string
     notes: string
-    readOnly: boolean
-    onCancel?: () => void
+    // The page shows the lock reason instead of the tag note
+    emailed: boolean
+    // Grades, tag and notes lock separately once a decision email goes out
+    tagLocked: boolean
+    gradesLocked: boolean
+    notesLocked: boolean
     saving: boolean
     busy: boolean
     onTag: (tag: ApplicantTag) => void
@@ -36,17 +42,16 @@ function formatZScore(score: number | undefined) {
 }
 
 export function DecisionCard(props: Props) {
-    const disabled = props.saving || props.busy || props.readOnly
+    const waiting = props.saving || props.busy
 
     return (
         <>
             <div className={styles.reviewTools}>
                 {props.children}
-                {props.isAdmin && (
-                    <div className={styles.card}>
-                        <AdminDecision {...props} />
-                    </div>
-                )}
+                <div className={styles.card}>
+                    <TagPicker {...props} />
+                    {props.isAdmin && <AdminDecision {...props} />}
+                </div>
             </div>
             <div className={styles.card}>
                 <label className={styles.field}>
@@ -54,7 +59,7 @@ export function DecisionCard(props: Props) {
                     <textarea
                         rows={3}
                         value={props.notes}
-                        disabled={disabled}
+                        disabled={waiting || props.notesLocked}
                         placeholder="Notes for this review"
                         onChange={(e) => props.onNotes(e.target.value)}
                     />
@@ -63,62 +68,68 @@ export function DecisionCard(props: Props) {
                 <button
                     type="button"
                     className={styles.save}
-                    disabled={disabled}
+                    disabled={waiting || (props.tagLocked && props.notesLocked)}
                     onClick={props.onSave}
                 >
-                    {props.saving
-                        ? "Saving…"
-                        : props.onCancel
-                          ? "Save correction"
-                          : "Save & next applicant"}
+                    {props.saving ? "Saving…" : "Save & next applicant"}
                 </button>
-                {props.onCancel && (
-                    <button
-                        type="button"
-                        className={styles.button}
-                        disabled={props.saving}
-                        onClick={props.onCancel}
-                    >
-                        Cancel correction
-                    </button>
-                )}
+            </div>
+        </>
+    )
+}
+
+function TagPicker(props: Props) {
+    return (
+        <>
+            <h2 className={styles.cardTitle}>TAG</h2>
+            {!props.emailed && (
+                <p id="tag-note" className={styles.tagNote}>
+                    {TAG_NOTE}
+                </p>
+            )}
+            <div
+                role="radiogroup"
+                aria-label="Tag"
+                aria-describedby={props.emailed ? "lock-note" : "tag-note"}
+                className={styles.stack}
+            >
+                {APPLICANT_TAGS.map((t) => {
+                    const allowed = canSetTag(props.isAdmin, props.savedTag, t)
+                    return (
+                        <button
+                            key={t}
+                            type="button"
+                            role="radio"
+                            aria-checked={props.tag === t}
+                            disabled={
+                                props.saving ||
+                                props.busy ||
+                                props.tagLocked ||
+                                !allowed
+                            }
+                            className={styles.tagRow}
+                            onClick={() => props.onTag(t)}
+                        >
+                            <span className={styles.radioDot} />
+                            <TagPill tag={t} />
+                            {!allowed && !props.tagLocked && (
+                                <span className={styles.adminOnly}>
+                                    Admin only
+                                </span>
+                            )}
+                        </button>
+                    )
+                })}
             </div>
         </>
     )
 }
 
 function AdminDecision(props: Props) {
-    const canAssign = !props.readOnly && !props.onCancel
-    const disabled = props.saving || props.busy || props.readOnly
+    const waiting = props.saving || props.busy
+    const canAssign = !props.gradesLocked
     return (
         <>
-            <h2 className={styles.cardTitle}>TAG</h2>
-            <p id="tag-note" className={styles.tagNote}>
-                {TAG_NOTE}
-            </p>
-            <div
-                role="radiogroup"
-                aria-label="Tag"
-                aria-describedby="tag-note"
-                className={styles.stack}
-            >
-                {APPLICANT_TAGS.map((t) => (
-                    <button
-                        key={t}
-                        type="button"
-                        role="radio"
-                        aria-checked={props.tag === t}
-                        aria-describedby="tag-note"
-                        disabled={disabled}
-                        className={styles.tagRow}
-                        onClick={() => props.onTag(t)}
-                    >
-                        <span className={styles.radioDot} />
-                        <TagPill tag={t} />
-                    </button>
-                ))}
-            </div>
-
             {props.tag === "ADMITTED_REIMBURSED" ? (
                 <label className={styles.field}>
                     Travel reimbursement
@@ -131,7 +142,9 @@ function AdminDecision(props: Props) {
                             max={props.reimbursementCap ?? undefined}
                             value={props.reimbursement}
                             disabled={
-                                disabled || props.reimbursementCap == null
+                                waiting ||
+                                props.tagLocked ||
+                                props.reimbursementCap == null
                             }
                             aria-describedby="travel-cap"
                             onChange={(e) =>
@@ -178,7 +191,7 @@ function AdminDecision(props: Props) {
                                     type="button"
                                     className={styles.chipRemove}
                                     aria-label={`Remove ${r.name}`}
-                                    disabled={disabled}
+                                    disabled={waiting}
                                     onClick={() =>
                                         props.onRemoveReviewer(r.reviewerId)
                                     }
@@ -194,7 +207,7 @@ function AdminDecision(props: Props) {
                         <select
                             aria-label="Add reviewer"
                             className={styles.addReviewer}
-                            disabled={disabled}
+                            disabled={waiting}
                             value=""
                             onChange={(e) => {
                                 if (e.target.value) {

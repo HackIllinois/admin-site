@@ -454,7 +454,7 @@ export default function Email() {
                             {selectedTags.includes("IN_REVIEW")
                                 ? "Remove In review to send a decision."
                                 : sendingDecision
-                                  ? "You’ll confirm how many people still need a decision. Each successful send locks the application. Sending a test to yourself never locks applications."
+                                  ? "You’ll confirm how many people still need a decision. Each successful send makes the grades and tag final. After a Waitlisted email, admins can still change the tag. Sending a test to yourself never locks applications."
                                   : "Leave unchecked for reminders. Reminders do not change application locks."}
                         </p>
                         {!sendingDecision && (
