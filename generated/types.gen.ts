@@ -85,7 +85,7 @@ export type Applicant = {
      */
     aiGradeFailed: boolean;
     /**
-     * The rubric totals normalized per reviewer and rescaled to 1-5 across every graded application. Null until an admin finalizes grades
+     * Technical + passion (no boosters) normalized per reviewer and rescaled to 1-5 across every graded application. Null until an admin finalizes grades
      */
     normalizedHumanScore: number | null;
     /**
@@ -244,7 +244,7 @@ export type ApplicationReviewDetails = {
     finalScoreSetBy: string | null;
     finalScoreSetAt: number | null;
     /**
-     * The rubric totals normalized per reviewer and rescaled to 1-5 across every graded application. Null until an admin finalizes grades
+     * Technical + passion (no boosters) normalized per reviewer and rescaled to 1-5 across every graded application. Null until an admin finalizes grades
      */
     normalizedHumanScore: number | null;
     /**

@@ -382,7 +382,7 @@ export function ReviewPage() {
                                 <dd>{formatHumanTotal(data.humanTotal)}</dd>
                             </div>
                             <div>
-                                <dt title="0.3 × AI score + 0.7 × normalized rubric score">
+                                <dt title="0.3 × AI score + 0.7 × normalized technical + passion score (no boosters)">
                                     Final grade
                                 </dt>
                                 <dd>

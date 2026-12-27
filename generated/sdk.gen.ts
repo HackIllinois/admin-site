@@ -147,7 +147,7 @@ export class AdmissionService {
      * Gives every graded application its final grade and locks it
      * **Required role: ADMIN**
      *
-     * A graded application has at least one rubric review. Each reviewer's totals are normalized against their own average and spread, averaged per application and rescaled to 1-5 across all graded applications (`normalizedHumanScore`). The final grade is 0.3 * aiScore + 0.7 * normalizedHumanScore, rounded to 2 decimals. Graded applications are then locked: only admins can change their reviews or tag. Running it again recomputes every final grade. Graded applications with no AI score are listed in `missingAiScore` and left unchanged, so run POST /admission/ai-grade/ first.
+     * A graded application has at least one rubric review. Each reviewer's technical + passion scores (boosters are left out) are normalized against their own average and spread, averaged per application and rescaled to 1-5 across all graded applications (`normalizedHumanScore`). The final grade is 0.3 * aiScore + 0.7 * normalizedHumanScore, rounded to 2 decimals. Graded applications are then locked: only admins can change their reviews or tag. Running it again recomputes every final grade. Graded applications with no AI score are listed in `missingAiScore` and left unchanged, so run POST /admission/ai-grade/ first.
      */
     public static postAdmissionFinalize<ThrowOnError extends boolean = false>(options?: Options<PostAdmissionFinalizeData, ThrowOnError>) {
         return (options?.client ?? _heyApiClient).post<PostAdmissionFinalizeResponse, unknown, ThrowOnError>({

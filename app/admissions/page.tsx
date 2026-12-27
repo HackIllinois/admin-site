@@ -491,7 +491,8 @@ export default function Admissions() {
             !window.confirm(
                 `Finalize grades for ${graded} graded ${graded === 1 ? "application" : "applications"}?\n\n` +
                     "Graded applications without an AI score are graded by AI first. " +
-                    "Each gets a final grade of 0.3 × AI score + 0.7 × normalized rubric score, " +
+                    "Each gets a final grade of 0.3 × AI score + 0.7 × normalized human score " +
+                    "(technical + passion, normalized per reviewer; boosters are not counted), " +
                     "and is then locked: only admins can change its scores or tag.",
             )
         )
@@ -1012,7 +1013,7 @@ export default function Admissions() {
                             </span>
                             <span
                                 role="columnheader"
-                                title="0.3 × AI score + 0.7 × normalized rubric score, set when an admin finalizes grades"
+                                title="0.3 × AI score + 0.7 × normalized technical + passion score (no boosters), set when an admin finalizes grades"
                             >
                                 Final grade
                             </span>
