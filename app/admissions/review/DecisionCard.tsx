@@ -5,6 +5,8 @@ import { reviewerChoiceLabel, type ReviewerRow } from "@/util/review-reviewers"
 import { TagPill } from "./TagPill"
 import styles from "./style.module.scss"
 
+export const TAG_PICKER_ID = "tag-picker"
+
 type Props = {
     children: React.ReactNode
     tag: ApplicantTag
@@ -92,31 +94,39 @@ function AdminDecision(props: Props) {
     const disabled = props.saving || props.busy || props.readOnly
     return (
         <>
-            <h2 className={styles.cardTitle}>TAG</h2>
-            <p id="tag-note" className={styles.tagNote}>
-                {TAG_NOTE}
-            </p>
             <div
-                role="radiogroup"
-                aria-label="Tag"
-                aria-describedby="tag-note"
-                className={styles.stack}
+                id={TAG_PICKER_ID}
+                role="group"
+                aria-label="Change tag"
+                tabIndex={-1}
+                className={styles.tagPicker}
             >
-                {APPLICANT_TAGS.map((t) => (
-                    <button
-                        key={t}
-                        type="button"
-                        role="radio"
-                        aria-checked={props.tag === t}
-                        aria-describedby="tag-note"
-                        disabled={disabled}
-                        className={styles.tagRow}
-                        onClick={() => props.onTag(t)}
-                    >
-                        <span className={styles.radioDot} />
-                        <TagPill tag={t} />
-                    </button>
-                ))}
+                <h2 className={styles.cardTitle}>TAG</h2>
+                <p id="tag-note" className={styles.tagNote}>
+                    {TAG_NOTE}
+                </p>
+                <div
+                    role="radiogroup"
+                    aria-label="Tag"
+                    aria-describedby="tag-note"
+                    className={styles.stack}
+                >
+                    {APPLICANT_TAGS.map((t) => (
+                        <button
+                            key={t}
+                            type="button"
+                            role="radio"
+                            aria-checked={props.tag === t}
+                            aria-describedby="tag-note"
+                            disabled={disabled}
+                            className={styles.tagRow}
+                            onClick={() => props.onTag(t)}
+                        >
+                            <span className={styles.radioDot} />
+                            <TagPill tag={t} />
+                        </button>
+                    ))}
+                </div>
             </div>
 
             {props.tag === "ADMITTED_REIMBURSED" ? (

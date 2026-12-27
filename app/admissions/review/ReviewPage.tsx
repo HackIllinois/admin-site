@@ -37,7 +37,7 @@ import {
 import { gradedBy } from "@/util/admissions-list"
 import { localPreviewEnabled } from "@/util/local-preview"
 import { CorrectionNotice } from "./correction/CorrectionNotice"
-import { DecisionCard } from "./DecisionCard"
+import { DecisionCard, TAG_PICKER_ID } from "./DecisionCard"
 import { ScoreCard } from "./ScoreCard"
 import { TagPill, TrackPill } from "./TagPill"
 import { applicantInterest, interestLabel } from "@/util/applicant-interest"
@@ -45,6 +45,13 @@ import { externalUrl } from "@/util/external-url"
 import { autoReferralReason, referralLines } from "@/util/referral"
 import { applicationQuestions } from "@/util/admissions/questions"
 import styles from "./style.module.scss"
+
+// The tag choices can sit below the fold, or inside the scrolling review column
+function showTagPicker() {
+    const picker = document.getElementById(TAG_PICKER_ID)
+    picker?.scrollIntoView({ block: "center" })
+    picker?.focus({ preventScroll: true })
+}
 
 export function ReviewPage() {
     const router = useRouter()
@@ -340,6 +347,8 @@ export function ReviewPage() {
     const isAdmin = hasAdminAccess(data.myRoles)
     const showAi = isAdmin && isScoredReview(myReview)
     const readOnly = localPreviewEnabled() || Boolean(data.lock && !reason)
+    // A sent decision locks the tag until an admin starts a correction
+    const canEditTag = isAdmin && !(data.lock && !reason)
     const addable = isAdmin
         ? assignableReviewers(data.staff, assigned, data.myId)
         : []
@@ -368,18 +377,35 @@ export function ReviewPage() {
                                 <h1>{fullName || "Unnamed applicant"}</h1>
                                 <div>{reg.email}</div>
                             </div>
-                            <TagPill tag={data.tag} dot />
-                            {gradedBy(data.reviewers, data.myId) ? (
-                                <span
-                                    className={styles.graded}
-                                    title="You have scored this application"
-                                >
-                                    Graded by you
+                            <div className={styles.pills}>
+                                <span className={styles.tagStatus}>
+                                    <TagPill tag={data.tag} dot />
+                                    {!isAdmin ? (
+                                        <span className={styles.small}>
+                                            Only admins can change tags
+                                        </span>
+                                    ) : canEditTag ? (
+                                        <button
+                                            type="button"
+                                            className={styles.button}
+                                            onClick={showTagPicker}
+                                        >
+                                            Change tag
+                                        </button>
+                                    ) : null}
                                 </span>
-                            ) : null}
-                            {data.track ? (
-                                <TrackPill track={data.track} dot />
-                            ) : null}
+                                {gradedBy(data.reviewers, data.myId) ? (
+                                    <span
+                                        className={styles.graded}
+                                        title="You have scored this application"
+                                    >
+                                        Graded by you
+                                    </span>
+                                ) : null}
+                                {data.track ? (
+                                    <TrackPill track={data.track} dot />
+                                ) : null}
+                            </div>
                         </div>
                         <dl className={styles.facts}>
                             <div>

@@ -144,6 +144,34 @@
     background: currentColor;
 }
 
+// The pills wrap under the name together, not one by one
+.pills {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+}
+
+.tagStatus {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.tagPicker {
+    display: flex;
+    flex-direction: column;
+    gap: inherit;
+
+    // "Change tag" moves focus here, so the ring shows where the tags are
+    &:focus {
+        outline: 2px solid $accent;
+        outline-offset: 6px;
+        border-radius: 2px;
+    }
+}
+
 .facts {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
