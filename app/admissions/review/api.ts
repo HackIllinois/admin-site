@@ -5,7 +5,6 @@ import {
     ResumeService,
     type Applicant,
     type ApplicantTag,
-    type DecisionCorrectionRequest,
     type ApplicantsReviewerAssignRequest,
     type ApplicationReviewDetails,
     type RegistrationApplicationDraft,
@@ -13,6 +12,7 @@ import {
     type UserInfo,
 } from "@/generated"
 import { reviewerZScores } from "@/util/admissions/reviewer-scores"
+import type { DecisionLock } from "@/util/admissions/tag-rules"
 import { hasAdminAccess } from "@/util/staff-access"
 import type { RubricReviewRequest } from "@/util/review-rubric"
 import { applicantTrack, type ApplicantTrack } from "@/util/applicant-tracks"
@@ -28,7 +28,7 @@ export type ReviewData = {
     // Average total across reviewers who scored with boosters
     humanTotal: number | null
     tag: ApplicantTag
-    lock: Applicant["decisionLock"] | { state: "unknown" }
+    lock: DecisionLock | undefined
     reimbursement?: number
     reimbursementCap: Applicant["reimbursementCap"]
     track: ApplicantTrack | null
@@ -189,18 +189,6 @@ export async function submitRubric(id: string, request: RubricReviewRequest) {
         await AdmissionService.putAdmissionReviewById({
             path: { id },
             body: request,
-        }),
-    )
-}
-
-export async function submitCorrection(
-    id: string,
-    body: DecisionCorrectionRequest,
-) {
-    unwrap(
-        await AdmissionService.putAdmissionApplicantsByIdCorrection({
-            path: { id },
-            body,
         }),
     )
 }
