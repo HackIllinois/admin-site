@@ -14,17 +14,29 @@ export const MAX_AI_GRADE_USER_IDS = 500
 // Never loop forever, even if the server keeps reporting work
 export const MAX_AI_GRADE_ROUNDS = 200
 
-// A graded row has at least one finished rubric review
-export function isGradedRow(row: Pick<Applicant, "reviewers">): boolean {
-    return row.reviewers.some((review) => review.total !== null)
+// Match the server: legacy scores and emailed applications cannot be finalized.
+export function isGradedRow(
+    row: Pick<Applicant, "reviewers" | "decisionLock">,
+): boolean {
+    return (
+        !row.decisionLock &&
+        row.reviewers.some(
+            (review) => review.technical != null && review.passion != null,
+        )
+    )
 }
 
 // Graded rows the AI still has to score before grades can be finalized
 export function rowsNeedingAiGrade(
-    rows: Pick<Applicant, "userId" | "reviewers" | "aiScore">[],
+    rows: Pick<
+        Applicant,
+        "userId" | "reviewers" | "aiScore" | "aiGraded" | "decisionLock"
+    >[],
 ): string[] {
     return rows
-        .filter((row) => isGradedRow(row) && row.aiScore === null)
+        .filter(
+            (row) => isGradedRow(row) && !(row.aiGraded ?? row.aiScore != null),
+        )
         .map((row) => row.userId)
 }
 
@@ -39,10 +51,12 @@ export async function runAiGrading(
     onProgress: (progress: AiGradingProgress) => void = () => {},
 ): Promise<AiGradingProgress> {
     const progress: AiGradingProgress = { graded: 0, failed: 0 }
-    let rounds = 0
     for (const ids of chunk([...new Set(userIds)], MAX_AI_GRADE_USER_IDS)) {
-        while (rounds < MAX_AI_GRADE_ROUNDS) {
-            rounds++
+        for (let round = 1; ; round++) {
+            if (round > MAX_AI_GRADE_ROUNDS)
+                throw new Error(
+                    "AI grading did not finish. Retry before finalizing.",
+                )
             const response = await send({
                 userIds: ids,
                 limit: AI_GRADE_BATCH,
@@ -80,5 +94,5 @@ export function finalizeSummary(
 
 // The final grade with 2 decimals, or a dash before grades are finalized
 export function finalGradeText(grade: number | null): string {
-    return grade === null ? "—" : grade.toFixed(2)
+    return grade == null ? "—" : grade.toFixed(2)
 }

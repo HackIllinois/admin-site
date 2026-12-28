@@ -11,12 +11,27 @@ export function tagRequest(
         : { tag }
 }
 
-// Positive dollar amount, or null when the text is not one.
-export function parseReimbursement(text: string): number | null {
+type TravelCap = number | null | undefined
+
+// Switching tags must not replace a saved amount or an admin's edit.
+export function suggestedReimbursement(
+    current: string,
+    requested: boolean | undefined,
+    cap: TravelCap,
+): string {
+    return !current && requested && cap != null ? String(cap) : current
+}
+
+export function parseReimbursement(
+    text: string,
+    cap: TravelCap,
+): number | null {
     const trimmed = text.trim()
     if (trimmed === "") return null
     const value = Number(trimmed)
-    return Number.isFinite(value) && value > 0 ? value : null
+    return cap != null && Number.isFinite(value) && value > 0 && value <= cap
+        ? value
+        : null
 }
 
 // The backend refuses to remove a reviewer who has scored, on either scale
@@ -34,13 +49,15 @@ export function initials(name: string): string {
     return letters || "?"
 }
 
-// The loaded decision is only overwritten when the staff member changed it.
-// An amount typed for "Admitted + reimb." also counts as a change.
+// Keep the stored decision when an admin changes only their review.
 export function shouldSendDecision(
     initial: ApplicantTag,
     selected: ApplicantTag,
     reimbursementText: string,
+    originalAmount?: number,
 ): boolean {
     if (selected !== initial) return true
-    return selected === "ADMITTED_REIMBURSED" && reimbursementText.trim() !== ""
+    if (selected !== "ADMITTED_REIMBURSED") return false
+    if (!reimbursementText.trim()) return originalAmount !== undefined
+    return Number(reimbursementText) !== originalAmount
 }

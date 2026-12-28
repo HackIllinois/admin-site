@@ -11,6 +11,7 @@ import {
 } from "../util/bulk-tag"
 
 const errorText = (error: unknown) => String((error as Error).message)
+const noSkips = { locked: [], invalidReimbursement: [] }
 
 test("bulkTag sends unique ids in requests of at most the limit", async () => {
     const ids = Array.from(
@@ -24,7 +25,7 @@ test("bulkTag sends unique ids in requests of at most the limit", async () => {
         undefined,
         async (request) => {
             requests.push(request)
-            return { updated: request.userIds, notFound: [] }
+            return { ...noSkips, updated: request.userIds, notFound: [] }
         },
         errorText,
     )
@@ -41,7 +42,7 @@ test("bulkTag only sends the reimbursement for ADMITTED_REIMBURSED", async () =>
     const requests: ApplicantsTagUpdateRequest[] = []
     const send = async (request: ApplicantsTagUpdateRequest) => {
         requests.push(request)
-        return { updated: request.userIds, notFound: [] }
+        return { ...noSkips, updated: request.userIds, notFound: [] }
     }
     await bulkTag(["a"], "ADMITTED_REIMBURSED", 75, send, errorText)
     await bulkTag(["a"], "ADMITTED", 75, send, errorText)
@@ -61,6 +62,7 @@ test("bulkTag keeps failed ids to retry and reports the first error", async () =
         errorText,
     )
     assert.deepEqual(result, {
+        ...noSkips,
         updated: [],
         notFound: [],
         failed: ["a", "b"],
@@ -68,20 +70,53 @@ test("bulkTag keeps failed ids to retry and reports the first error", async () =
     })
 })
 
+test("bulkTag reports locked decisions separately from correctable travel amounts", async () => {
+    const result = await bulkTag(
+        ["a", "b", "c"],
+        "ADMITTED_REIMBURSED",
+        90,
+        async () => ({
+            updated: ["b"],
+            locked: ["c"],
+            invalidReimbursement: ["a"],
+            notFound: [],
+        }),
+        errorText,
+    )
+    assert.deepEqual(result.updated, ["b"])
+    assert.deepEqual(result.invalidReimbursement, ["a"])
+    const summary = bulkTagSummary(result, "ADMITTED_REIMBURSED")
+    assert.equal(summary.kind, "error")
+    assert.match(summary.text, /locked decisions/)
+    assert.match(summary.text, /travel cap/)
+})
+
 test("bulkTagSummary describes the result", () => {
     assert.deepEqual(
         bulkTagSummary(
-            { updated: ["a", "b"], notFound: ["c"], failed: [], error: null },
+            {
+                ...noSkips,
+                updated: ["a", "b"],
+                notFound: ["c"],
+                failed: [],
+                error: null,
+            },
             "WAITLISTED",
         ),
         {
-            kind: "ok",
+            kind: "error",
             text: "Tagged 2 applications Waitlisted. 1 application had no submitted application.",
         },
     )
     assert.equal(
         bulkTagSummary(
-            { updated: [], notFound: [], failed: ["a"], error: "Oops" },
+            {
+                ...noSkips,
+                updated: [],
+                notFound: [],
+                failed: ["a"],
+                error: "Oops",
+            },
             "REJECTED",
         ).kind,
         "error",

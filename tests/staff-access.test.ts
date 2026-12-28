@@ -4,7 +4,8 @@ import { accessibleRoutes } from "../util/routes"
 import { hasAdminAccess, staffAccess } from "../util/staff-access"
 import type { Role } from "../generated"
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server"
-import { config } from "../middleware"
+import { config, middleware } from "../middleware"
+import { NextRequest } from "next/server"
 
 test("the Admissions link is visible only to staff and admins", () => {
     const showAdmissions = (roles: Role[]) =>
@@ -84,4 +85,42 @@ test("middleware covers direct admissions routes and leaves email assets public"
     assert.equal(protectedRoute("/referrals"), true)
     assert.equal(protectedRoute("/email/assets/banner.png"), false)
     assert.equal(protectedRoute("/account"), false)
+})
+
+test("email pages and navigation are limited to admins, including direct visits", async () => {
+    for (const url of ["/email", "/newsletters"]) {
+        assert(unstable_doesMiddlewareMatch({ config, nextConfig: {}, url }))
+        for (const role of ["STAFF", "ADMIN", "USER"] as const) {
+            assert.equal(
+                accessibleRoutes([role]).some((r) => r.path === url),
+                role === "ADMIN",
+            )
+            assert.equal(
+                await staffAccess(
+                    "local",
+                    async () => Response.json({ roles: [role] }),
+                    url,
+                ),
+                role === "ADMIN" ? "staff" : "forbidden",
+            )
+        }
+    }
+})
+
+test("the staff preview can open sample admissions but cannot open live email tools", async () => {
+    const env = process.env
+    process.env = {
+        ...env,
+        NODE_ENV: "development",
+        NEXT_PUBLIC_LOCAL_PREVIEW: "true",
+    }
+    try {
+        const visit = (path: string) =>
+            middleware(new NextRequest(new URL(path, "http://localhost")))
+        assert.equal((await visit("/admissions")).status, 200)
+        assert.equal((await visit("/email")).status, 403)
+        assert.equal((await visit("/newsletters")).status, 403)
+    } finally {
+        process.env = env
+    }
 })

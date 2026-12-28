@@ -3,6 +3,7 @@ import { test } from "node:test"
 import {
     findFilterOption,
     moveFilterOption,
+    toggleRange,
     searchFilterGroups,
     type FilterGroup,
 } from "../util/filter-select"
@@ -63,4 +64,21 @@ test("moveFilterOption moves through the groups and stops at the ends", () => {
     assert.equal(moveFilterOption(groups, null, -1), "email:s1")
     assert.equal(moveFilterOption(groups, "gone", 1), "all")
     assert.equal(moveFilterOption([], null, 1), null)
+})
+
+test("Shift selects and deselects an inclusive range in either direction", () => {
+    const order = ["a", "b", "c", "d"]
+    assert.deepEqual(toggleRange(["e", "a"], order, "c", "a"), [
+        "e",
+        "a",
+        "b",
+        "c",
+    ])
+    assert.deepEqual(toggleRange(["a", "b", "c", "d"], order, "b", "d"), ["a"])
+    assert.deepEqual(toggleRange(["c"], order, "a", "c"), ["c", "a", "b"])
+})
+
+test("a hidden anchor or an ordinary click only toggles the clicked choice", () => {
+    assert.deepEqual(toggleRange(["a"], ["b", "c"], "c", "a"), ["a", "c"])
+    assert.deepEqual(toggleRange(["a", "c"], ["a", "b", "c"], "a", null), ["c"])
 })

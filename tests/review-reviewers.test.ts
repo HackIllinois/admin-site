@@ -1,6 +1,11 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { assignableReviewers, reviewerRows } from "../util/review-reviewers"
+import {
+    assignableReviewers,
+    reviewerChoiceLabel,
+    reviewerChoices,
+    reviewerRows,
+} from "../util/review-reviewers"
 import type { Applicant } from "../generated"
 
 type Reviewer = Applicant["reviewers"][number]
@@ -23,26 +28,78 @@ const names = new Map([
     ["b", "Bo"],
 ])
 
-test("assignableReviewers excludes the current user and already assigned staff", () => {
-    const admins = [
-        {
-            userId: "current",
-            name: "Current Admin",
-            email: "current@example.test",
-        },
-        {
-            userId: "assigned",
-            name: "Assigned Admin",
-            email: "assigned@example.test",
-        },
-        {
-            userId: "available",
-            name: "Available Admin",
-            email: "available@example.test",
-        },
-    ]
+const admins = [
+    {
+        userId: "current",
+        name: "Current Admin",
+        email: "current@example.test",
+    },
+    {
+        userId: "assigned",
+        name: "Assigned Admin",
+        email: "assigned@example.test",
+    },
+    {
+        userId: "available",
+        name: "Available Admin",
+        email: "available@example.test",
+    },
+]
+
+test("reviewerChoices puts the current admin first and keeps everyone else", () => {
+    assert.deepEqual(reviewerChoices(admins, "current"), [
+        admins[0],
+        admins[1],
+        admins[2],
+    ])
+})
+
+test("reviewerChoices adds You when the current admin is missing from staff", () => {
+    assert.deepEqual(reviewerChoices([admins[2]], "current"), [
+        { userId: "current", name: "You", email: "" },
+        admins[2],
+    ])
+})
+
+test("reviewerChoiceLabel marks the current admin", () => {
+    assert.equal(
+        reviewerChoiceLabel(admins[0], "current"),
+        "Current Admin (you)",
+    )
+    assert.equal(reviewerChoiceLabel(admins[2], "current"), "Available Admin")
+    assert.equal(
+        reviewerChoiceLabel(
+            { userId: "current", name: "You", email: "" },
+            "current",
+        ),
+        "You",
+    )
+})
+
+test("assignableReviewers includes the current user and skips assigned staff", () => {
     assert.deepEqual(
         assignableReviewers(admins, new Set(["assigned"]), "current"),
+        [admins[0], admins[2]],
+    )
+})
+
+test("assignableReviewers hides the current user once they are assigned", () => {
+    assert.deepEqual(
+        assignableReviewers(admins, new Set(["current"]), "current"),
+        [admins[1], admins[2]],
+    )
+})
+
+test("assignableReviewers still offers You when the admin is missing from staff", () => {
+    assert.deepEqual(assignableReviewers([admins[2]], new Set(), "current"), [
+        { userId: "current", name: "You", email: "" },
+        admins[2],
+    ])
+})
+
+test("assignableReviewers hides You once that missing admin is assigned", () => {
+    assert.deepEqual(
+        assignableReviewers([admins[2]], new Set(["current"]), "current"),
         [admins[2]],
     )
 })

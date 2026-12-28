@@ -3,6 +3,8 @@ import { test } from "node:test"
 import type { Applicant } from "../generated"
 import {
     aiScoreText,
+    canAssignApplicant,
+    applicantPage,
     computeStats,
     filterApplicants,
     highlightParts,
@@ -55,6 +57,23 @@ function row(over: Partial<ApplicantListRow>): ApplicantListRow {
     }
 }
 
+test("grade sorting ranks all matches before paging and keeps missing grades last", () => {
+    const applicants = [
+        row({}),
+        ...Array.from({ length: 51 }, (_, i) =>
+            row({ finalGrade: 1 + i / 20 }),
+        ),
+        row({ tag: "REJECTED", finalGrade: 5 }),
+    ]
+    const filters = { query: "", reviewer: "all", tag: "IN_REVIEW" } as const
+    const descending = filterApplicants(applicants, filters, "descending")
+    assert.equal(applicantPage(descending, 1).rows[0].finalGrade, 3.5)
+    assert.equal(applicantPage(descending, 2).rows[1].finalGrade, null)
+    const ascending = filterApplicants(applicants, filters, "ascending")
+    assert.equal(ascending[0].finalGrade, 1)
+    assert.equal(ascending.at(-1)?.finalGrade, null)
+})
+
 const rows: Applicant[] = [
     row({
         userId: "a",
@@ -85,12 +104,11 @@ const rows: Applicant[] = [
     }),
 ]
 
-test("computeStats counts total, AI graded, person-checked and edited", () => {
+test("computeStats counts total, AI graded and person-checked without comparing human and AI scores", () => {
     assert.deepEqual(computeStats(rows), {
         total: 3,
         aiGraded: 2,
         checked: 1,
-        edited: 1,
     })
 })
 
@@ -99,7 +117,6 @@ test("computeStats handles an empty list", () => {
         total: 0,
         aiGraded: 0,
         checked: 0,
-        edited: 0,
     })
 })
 
@@ -289,13 +306,28 @@ test("schoolOptions lists unique non-empty schools alphabetically", () => {
     )
 })
 
-test("aiScoreText shows the AI score, a dash when ungraded, and AI failed after a failed grade", () => {
-    assert.equal(aiScoreText(row({ aiScore: 4 })), "4")
-    assert.equal(aiScoreText(row({ aiScore: null })), "—")
-    assert.equal(
-        aiScoreText(row({ aiScore: null, aiGradeFailed: true })),
-        "AI failed",
-    )
+test("AI scores wait for the signed-in admin's saved assessment", () => {
+    const mine = review({ reviewerId: "me", name: null, score: null })
+    const other = review({ reviewerId: "other", name: null, score: 5 })
+    const applicant = row({ aiScore: 4, reviewers: [other, mine] })
+    assert.equal(aiScoreText(applicant, "me"), "")
+    assert.equal(aiScoreText(applicant, undefined), "")
+    assert.equal(aiScoreText(applicant, "other"), "4")
+
+    mine.technical = 3
+    assert.equal(aiScoreText(applicant, "me"), "")
+    mine.passion = 2
+    assert.equal(aiScoreText(applicant, "me"), "4")
+    applicant.aiScore = null
+    assert.equal(aiScoreText(applicant, "me"), "")
+    applicant.aiGradeFailed = true
+    assert.equal(aiScoreText(applicant, "me"), "")
+})
+
+test("the AI graded count includes grades that are still hidden", () => {
+    const hidden = row({ aiScore: null, aiGraded: true })
+    const pending = row({ aiScore: null, aiGraded: false })
+    assert.equal(computeStats([hidden, pending]).aiGraded, 1)
 })
 
 test("reviewerNames shows names, with the id when the name is unknown", () => {
@@ -360,4 +392,140 @@ test("filterApplicants filters by referral source, and the referral booster filt
     assert.deepEqual(ids({ referralSource: "email:s1" }), ["by-staff"])
     // Only the staff referral gives the booster, and nobody is reviewed yet
     assert.deepEqual(ids({ boosters: ["referral"] }), ["by-staff"])
+})
+
+test("reviewer and decision filters match any choice within each group, and require both groups", () => {
+    const reviewer = ["none", "r2"]
+    assert.deepEqual(
+        filterApplicants(rows, {
+            query: "",
+            reviewer,
+            tag: ["ADMITTED", "REJECTED"],
+        }).map((r) => r.userId),
+        ["c"],
+    )
+    assert.equal(tagCounts(rows, reviewer).all, 2)
+    // A row with both reviewers counts only once.
+    assert.equal(tagCounts(rows, ["r1", "r2"]).all, 2)
+    assert.deepEqual(
+        filterApplicants(rows, { query: "", reviewer: [], tag: [] }),
+        rows,
+    )
+})
+
+test("school, track, interest, and referral filters each accept several choices and keep search order", () => {
+    const list = [
+        row({
+            userId: "first",
+            school: "UIUC",
+            name: "Anna Lee",
+            track: "PRO_DONE",
+            interest: { software: true, hardware: false },
+        }),
+        row({
+            userId: "second",
+            school: "Purdue",
+            name: "Lee Davis",
+            track: "PRO_NOT_DONE",
+            interest: { software: false, hardware: true },
+            referral: {
+                referred: true,
+                booster: true,
+                link: null,
+                emailReferrers: [{ userId: "s1", name: null }],
+            },
+        }),
+        row({
+            userId: "differentTrack",
+            name: "Lee",
+            track: "GENERAL",
+            interest: { software: true, hardware: true },
+        }),
+        row({
+            userId: "otherSchool",
+            name: "Lee",
+            school: "UIC",
+            track: "PRO_DONE",
+            interest: { software: true, hardware: false },
+        }),
+        row({
+            userId: "otherInterest",
+            name: "Lee",
+            track: "PRO_DONE",
+            interest: { software: false, hardware: false },
+        }),
+        row({
+            userId: "otherReferral",
+            name: "Lee",
+            track: "PRO_DONE",
+            interest: { software: true, hardware: false },
+            referral: {
+                referred: true,
+                booster: true,
+                link: null,
+                emailReferrers: [{ userId: "s2", name: null }],
+            },
+        }),
+    ]
+    const matches = filterApplicants(list, {
+        query: "lee",
+        reviewer: [],
+        tag: [],
+        school: ["  uiUC ", "PURDUE"],
+        track: ["PRO_DONE", "PRO_NOT_DONE"],
+        interest: ["hardware", "software"],
+        referralSource: ["none", "email:s1"],
+    })
+    assert.deepEqual(
+        matches.map((r) => r.userId),
+        ["second", "first"],
+    )
+})
+
+test("applicantPage shows 50 matches in order and clamps pages when the result shrinks", () => {
+    const list = Array.from({ length: 230 }, (_, i) =>
+        row({ userId: String(i) }),
+    )
+    assert.deepEqual(applicantPage(list, 1), {
+        rows: list.slice(0, 50),
+        page: 1,
+        totalPages: 5,
+        first: 1,
+    })
+    assert.deepEqual(applicantPage(list, 2), {
+        rows: list.slice(50, 100),
+        page: 2,
+        totalPages: 5,
+        first: 51,
+    })
+    assert.deepEqual(applicantPage(list, 7), {
+        rows: list.slice(200),
+        page: 5,
+        totalPages: 5,
+        first: 201,
+    })
+    assert.deepEqual(applicantPage([], 3), {
+        rows: [],
+        page: 1,
+        totalPages: 1,
+        first: 0,
+    })
+})
+
+test("assignment skips both sent and pending decision emails", () => {
+    const open = row({ userId: "open" })
+    const sent = {
+        ...open,
+        userId: "sent",
+        decisionLock: { state: "sent" as const, tagFinal: true },
+    }
+    const pending = {
+        ...open,
+        userId: "sending",
+        decisionLock: { state: "sending" as const, tagFinal: true },
+    }
+    assert.deepEqual(
+        [open, sent, pending].filter(canAssignApplicant).map((r) => r.userId),
+        ["open"],
+    )
 })

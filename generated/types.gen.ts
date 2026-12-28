@@ -77,6 +77,10 @@ export type Applicant = {
      */
     humanTotal: number | null;
     referral: ApplicantReferral;
+    /**
+     * Admins can count graded applications even before they can see the scores. Omitted for staff.
+     */
+    aiGraded?: boolean;
     aiScore: number | null;
     finalScore: number | null;
     edited: boolean;
@@ -85,18 +89,32 @@ export type Applicant = {
      */
     aiGradeFailed: boolean;
     /**
-     * Technical + passion (no boosters) normalized per reviewer and rescaled to 1-5 across every graded application. Null until an admin finalizes grades
+     * Technical + passion (no boosters) normalized per reviewer and rescaled to 1-5. Null before finalization or when the AI score is hidden.
      */
     normalizedHumanScore: number | null;
     /**
-     * 0.3 * aiScore + 0.7 * normalizedHumanScore, rounded to 2 decimals. Null until an admin finalizes grades
+     * 0.3 * aiScore + 0.7 * normalizedHumanScore, rounded to 2 decimals. Null before finalization or when the AI score is hidden.
      */
     finalGrade: number | null;
     /**
-     * Grades were finalized: only admins can change the reviews or the tag
+     * Grades were finalized: only admins can edit. Decision email restrictions still apply to admins.
      */
     locked: boolean;
     tag: ApplicantTag;
+    /**
+     * Admin only. Published Travel cap from residence, or null if the location needs review.
+     */
+    reimbursementCap?: number | null;
+    /**
+     * Present once a decision email is sending or sent. Grades are final from then on.
+     */
+    decisionLock?: {
+        state: 'sending' | 'sent';
+        /**
+         * False after only a waitlist email, when an admin can still change the tag
+         */
+        tagFinal: boolean;
+    };
 };
 
 export type ApplicantEmails = {
@@ -178,15 +196,15 @@ export type ApplicantsReviewerAssignResponse = {
 };
 
 export type ApplicantsTagUpdateRequest = {
-    /**
-     * The applicants to tag (duplicates count once)
-     */
-    userIds: Array<UserId>;
     tag: ApplicantTag;
     /**
      * Required (greater than 0) for ADMITTED_REIMBURSED, ignored for other tags
      */
     reimbursementValue?: number;
+    /**
+     * The applicants to tag (duplicates count once)
+     */
+    userIds: Array<UserId>;
 };
 
 export type ApplicantsTagUpdateResponse = {
@@ -198,6 +216,14 @@ export type ApplicantsTagUpdateResponse = {
      * User IDs with no submitted application
      */
     notFound: Array<UserId>;
+    /**
+     * Tags made final by a sent or in-progress decision email
+     */
+    locked: Array<UserId>;
+    /**
+     * Applicants with an unknown or insufficient Travel cap
+     */
+    invalidReimbursement: Array<UserId>;
 };
 
 export type ApplicantsUnlockRequest = {
@@ -244,15 +270,15 @@ export type ApplicationReviewDetails = {
     finalScoreSetBy: string | null;
     finalScoreSetAt: number | null;
     /**
-     * Technical + passion (no boosters) normalized per reviewer and rescaled to 1-5 across every graded application. Null until an admin finalizes grades
+     * Technical + passion (no boosters) normalized per reviewer and rescaled to 1-5. Null before finalization or when the AI score is hidden.
      */
     normalizedHumanScore: number | null;
     /**
-     * 0.3 * aiScore + 0.7 * normalizedHumanScore, rounded to 2 decimals. Null until an admin finalizes grades
+     * 0.3 * aiScore + 0.7 * normalizedHumanScore, rounded to 2 decimals. Null before finalization or when the AI score is hidden.
      */
     finalGrade: number | null;
     /**
-     * Grades were finalized: only admins can change the reviews or the tag
+     * Grades were finalized: only admins can edit. Decision email restrictions still apply to admins.
      */
     locked: boolean;
 };
@@ -570,6 +596,16 @@ export type CreateEventRequest = {
 
 export type CreateSponsorRequest = {
     email: SponsorEmail;
+};
+
+export type DecisionEmailPreview = {
+    count: number;
+    invalidCount: number;
+    version: string;
+};
+
+export type DecisionEmailTags = {
+    tags: Array<ApplicantTag>;
 };
 
 export type DecisionStatistic = {
@@ -1489,6 +1525,12 @@ export type SeededUser = {
     jwt: string;
 };
 
+export type SendDecisionEmail = DecisionEmailTags & {
+    version: string;
+    subject: string;
+    body: string;
+};
+
 export type Shifts = {
     shifts: Array<Event>;
 };
@@ -1762,11 +1804,18 @@ export type PutAdmissionApplicantsReviewersData = {
 
 export type PutAdmissionApplicantsReviewersErrors = {
     /**
-     * The reviewer is not a staff member
+     * The reviewer is neither staff nor an admin
      */
     400: {
         error: 'ReviewerNotStaff';
         message: 'The reviewer must be a staff member or admin';
+    };
+    /**
+     * Locked because a decision email was sent or is being sent
+     */
+    409: {
+        error: 'DecisionLocked';
+        message: 'A decision email was sent or is being sent, so this can no longer be changed.';
     };
 };
 
@@ -1790,7 +1839,7 @@ export type PutAdmissionApplicantsTagData = {
 
 export type PutAdmissionApplicantsTagResponses = {
     /**
-     * Which applicants were tagged and which user IDs have no application
+     * Tagged, missing, email-locked and invalid reimbursement applicants
      */
     200: ApplicantsTagUpdateResponse;
 };
@@ -1824,9 +1873,19 @@ export type PutAdmissionApplicantsByIdTagData = {
 
 export type PutAdmissionApplicantsByIdTagErrors = {
     /**
-     * The application is locked and the caller is not an admin
+     * The residence has no matching Travel cap or the amount is outside the allowed range
+     */
+    400: {
+        error: 'InvalidReimbursement';
+        message: "Check the applicant's residence and enter an amount within the published Travel cap.";
+    };
+    /**
+     * Only admins can make this tag change
      */
     403: {
+        error: 'TagAdminOnly';
+        message: 'Staff can only move an applicant from In review to Waitlisted. Ask an admin for any other tag change.';
+    } | {
         error: 'ApplicationLocked';
         message: 'Grades for this application are finalized, so only admins can change its reviews or tag';
     };
@@ -1836,6 +1895,13 @@ export type PutAdmissionApplicantsByIdTagErrors = {
     404: {
         error: 'NotFound';
         message: "Couldn't find your registration";
+    };
+    /**
+     * Locked because a decision email was sent or is being sent
+     */
+    409: {
+        error: 'DecisionLocked';
+        message: 'A decision email was sent or is being sent, so this can no longer be changed.';
     };
 };
 
@@ -1849,6 +1915,69 @@ export type PutAdmissionApplicantsByIdTagResponses = {
 };
 
 export type PutAdmissionApplicantsByIdTagResponse = PutAdmissionApplicantsByIdTagResponses[keyof PutAdmissionApplicantsByIdTagResponses];
+
+export type PostAdmissionDecisionEmailData = {
+    body?: SendDecisionEmail;
+    path?: never;
+    query?: never;
+    url: '/admission/decision-email/';
+};
+
+export type PostAdmissionDecisionEmailErrors = {
+    /**
+     * The residence has no matching Travel cap or the amount is outside the allowed range
+     */
+    400: {
+        error: 'InvalidReimbursement';
+        message: "Check the applicant's residence and enter an amount within the published Travel cap.";
+    };
+    /**
+     * Recipient list changed or is empty
+     */
+    409: {
+        error: 'DecisionAudienceChanged';
+        message: 'The decision recipients changed or there are no unsent decisions. Check the list and confirm again.';
+    };
+};
+
+export type PostAdmissionDecisionEmailError = PostAdmissionDecisionEmailErrors[keyof PostAdmissionDecisionEmailErrors];
+
+export type PostAdmissionDecisionEmailResponses = {
+    /**
+     * Delivery results by email address
+     */
+    200: MailBulkSendResult;
+};
+
+export type PostAdmissionDecisionEmailResponse = PostAdmissionDecisionEmailResponses[keyof PostAdmissionDecisionEmailResponses];
+
+export type PostAdmissionDecisionEmailPreviewData = {
+    body?: DecisionEmailTags;
+    path?: never;
+    query?: never;
+    url: '/admission/decision-email/preview/';
+};
+
+export type PostAdmissionDecisionEmailPreviewErrors = {
+    /**
+     * The residence has no matching Travel cap or the amount is outside the allowed range
+     */
+    400: {
+        error: 'InvalidReimbursement';
+        message: "Check the applicant's residence and enter an amount within the published Travel cap.";
+    };
+};
+
+export type PostAdmissionDecisionEmailPreviewError = PostAdmissionDecisionEmailPreviewErrors[keyof PostAdmissionDecisionEmailPreviewErrors];
+
+export type PostAdmissionDecisionEmailPreviewResponses = {
+    /**
+     * Number of distinct addresses and the list version to confirm
+     */
+    200: DecisionEmailPreview;
+};
+
+export type PostAdmissionDecisionEmailPreviewResponse = PostAdmissionDecisionEmailPreviewResponses[keyof PostAdmissionDecisionEmailPreviewResponses];
 
 export type PostAdmissionFinalizeData = {
     body?: never;
@@ -1980,6 +2109,13 @@ export type PutAdmissionReviewByIdErrors = {
         error: 'NotFound';
         message: "Couldn't find your registration";
     };
+    /**
+     * Locked because a decision email was sent or is being sent
+     */
+    409: {
+        error: 'DecisionLocked';
+        message: 'A decision email was sent or is being sent, so this can no longer be changed.';
+    };
 };
 
 export type PutAdmissionReviewByIdError = PutAdmissionReviewByIdErrors[keyof PutAdmissionReviewByIdErrors];
@@ -2006,7 +2142,7 @@ export type PutAdmissionReviewByIdReviewersData = {
 
 export type PutAdmissionReviewByIdReviewersErrors = {
     /**
-     * The reviewer is not a staff member
+     * The reviewer is neither staff nor an admin
      */
     400: {
         error: 'ReviewerNotStaff';
@@ -2018,6 +2154,13 @@ export type PutAdmissionReviewByIdReviewersErrors = {
     404: {
         error: 'NotFound';
         message: "Couldn't find your registration";
+    };
+    /**
+     * Locked because a decision email was sent or is being sent
+     */
+    409: {
+        error: 'DecisionLocked';
+        message: 'A decision email was sent or is being sent, so this can no longer be changed.';
     };
 };
 
@@ -2053,11 +2196,14 @@ export type DeleteAdmissionReviewByIdReviewersByReviewerIdErrors = {
         message: "Couldn't find your registration";
     };
     /**
-     * The reviewer has already scored the application
+     * The application is locked or the reviewer has already scored it
      */
     409: {
         error: 'ReviewAlreadyScored';
         message: 'This reviewer has already scored the application, so they cannot be removed';
+    } | {
+        error: 'DecisionLocked';
+        message: 'A decision email was sent or is being sent, so this can no longer be changed.';
     };
 };
 
@@ -2111,7 +2257,7 @@ export type GetAdmissionRsvpStaffData = {
 
 export type GetAdmissionRsvpStaffResponses = {
     /**
-     * All admission rsvps
+     * Visible admission decisions
      */
     200: Array<AdmissionDecision>;
 };
@@ -2206,11 +2352,32 @@ export type PutAdmissionUpdateData = {
 
 export type PutAdmissionUpdateErrors = {
     /**
+     * The residence has no matching Travel cap or the amount is outside the allowed range
+     */
+    400: {
+        error: 'InvalidReimbursement';
+        message: "Check the applicant's residence and enter an amount within the published Travel cap.";
+    };
+    /**
      * A applicant's application was not found
      */
     404: {
         error: 'NotFound';
         message: "Couldn't find your registration";
+    };
+    /**
+     * Locked because a decision email was sent or is being sent
+     */
+    409: {
+        error: 'DecisionLocked';
+        message: 'A decision email was sent or is being sent, so this can no longer be changed.';
+    };
+    /**
+     * One or more decision emails failed
+     */
+    502: {
+        error: 'DecisionEmailFailed';
+        message: 'Some decision emails failed. Reload to see which applications still need an email.';
     };
 };
 
@@ -5844,6 +6011,18 @@ export type GetResumeDownloadByIdData = {
     url: '/resume/download/{id}';
 };
 
+export type GetResumeDownloadByIdErrors = {
+    /**
+     * No assigned application was found
+     */
+    404: {
+        error: 'NotFound';
+        message: "Couldn't find your registration";
+    };
+};
+
+export type GetResumeDownloadByIdError = GetResumeDownloadByIdErrors[keyof GetResumeDownloadByIdErrors];
+
 export type GetResumeDownloadByIdResponses = {
     /**
      * The download url
@@ -7208,5 +7387,5 @@ export type PostVersionIosByVersionResponses = {
 export type PostVersionIosByVersionResponse = PostVersionIosByVersionResponses[keyof PostVersionIosByVersionResponses];
 
 export type ClientOptions = {
-    baseUrl: 'http://localhost:3000' | (string & {});
+    baseUrl: 'https://adonix.hackillinois.org' | (string & {});
 };

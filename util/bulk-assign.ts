@@ -7,6 +7,20 @@ import type { ApplicantListRow } from "./admissions-list"
 // The endpoint takes at most this many user ids per request
 export const MAX_BULK_ASSIGNMENTS = 500
 
+// The header checkbox changes only this page, keeping other pages intact.
+export function setPageSelection(
+    selected: ReadonlySet<string>,
+    pageIds: readonly string[],
+    checked: boolean,
+): Set<string> {
+    const next = new Set(selected)
+    for (const id of pageIds) {
+        if (checked) next.add(id)
+        else next.delete(id)
+    }
+    return next
+}
+
 export type BulkAssignResult = ApplicantsReviewerAssignResponse & {
     // Ids in a request that failed, to retry
     failed: string[]

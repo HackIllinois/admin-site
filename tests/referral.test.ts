@@ -251,3 +251,22 @@ test("referralCountsByStaff counts per staff member, most first", () => {
         ],
     )
 })
+
+test("a reviewer filter keeps all selected referral sources with zero matches", () => {
+    const groups = referralSourceGroups(
+        [],
+        ["link:one", "email:two", "link:three"],
+    )
+    assert.deepEqual(
+        groups
+            .slice(1)
+            .flatMap((group) =>
+                group.options.map(({ value, count }) => [value, count]),
+            ),
+        [
+            ["link:one", 0],
+            ["link:three", 0],
+            ["email:two", 0],
+        ],
+    )
+})

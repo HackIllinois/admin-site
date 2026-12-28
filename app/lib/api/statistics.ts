@@ -8,6 +8,7 @@ import {
     RegistrationService,
 } from "@/generated"
 import { handleError } from "@/util/api-client"
+import { isCurrentSeasonEvent } from "@/util/season"
 
 /** Max concurrent `/event/attendees/{id}/` requests while building a snapshot. */
 const ATTENDANCE_CONCURRENCY = 10
@@ -89,10 +90,11 @@ export async function loadLatestAttendeeStats(): Promise<AttendeeStatsSnapshot> 
         EventService.getEventStaff().then(handleError),
     ])
 
-    const eventLookup = buildEventLookup([
-        ...events.events,
-        ...staffEvents.events,
-    ])
+    const eventLookup = buildEventLookup(
+        [...events.events, ...staffEvents.events].filter((event) =>
+            isCurrentSeasonEvent(event),
+        ),
+    )
     const eventStats = await loadEventStatistics([...eventLookup.values()])
 
     return {

@@ -41,6 +41,18 @@ test("rowsNeedingAiGrade lists graded rows without an AI score", () => {
         rowsNeedingAiGrade([
             { userId: "graded-no-ai", reviewers: [review(8)], aiScore: null },
             { userId: "graded-ai", reviewers: [review(8)], aiScore: 4 },
+            {
+                userId: "hidden",
+                reviewers: [review(8)],
+                aiGraded: true,
+                aiScore: null,
+            },
+            {
+                userId: "emailed",
+                reviewers: [review(8)],
+                decisionLock: { state: "sent", tagFinal: false },
+                aiScore: null,
+            },
             { userId: "pending", reviewers: [review(null)], aiScore: null },
         ]),
         ["graded-no-ai"],
@@ -70,13 +82,23 @@ test("runAiGrading sends small batches until nothing is left", async () => {
     assert.deepEqual(progress, [10, 19, 19])
 })
 
-test("runAiGrading stops even if the server never runs out of work", async () => {
-    let calls = 0
-    await runAiGrading(["a"], async () => {
-        calls++
-        return response(1)
+test("runAiGrading completes all 2,000 applications across chunks", async () => {
+    const ids = Array.from({ length: 2000 }, (_, i) => `u${i}`)
+    const pending = new Set(ids)
+    const result = await runAiGrading(ids, async ({ userIds, limit }) => {
+        const batch = userIds!.filter((id) => pending.has(id)).slice(0, limit)
+        for (const id of batch) pending.delete(id)
+        return response(batch.length)
     })
-    assert.ok(calls <= 200)
+    assert.equal(result.graded, 2000)
+    assert.equal(pending.size, 0)
+})
+
+test("runAiGrading blocks finalization when the server never runs out of work", async () => {
+    await assert.rejects(
+        runAiGrading(["a"], async () => response(1)),
+        /did not finish/,
+    )
 })
 
 test("runAiGrading skips the server when there is nothing to grade", async () => {

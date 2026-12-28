@@ -31,6 +31,8 @@ export async function bulkTag(
     const result: BulkTagResult = {
         updated: [],
         notFound: [],
+        locked: [],
+        invalidReimbursement: [],
         failed: [],
         error: null,
     }
@@ -45,6 +47,8 @@ export async function bulkTag(
             })
             result.updated.push(...response.updated)
             result.notFound.push(...response.notFound)
+            result.locked.push(...response.locked)
+            result.invalidReimbursement.push(...response.invalidReimbursement)
         } catch (error) {
             result.failed.push(...ids)
             result.error ??= errorText(error)
@@ -67,12 +71,26 @@ export function bulkTagSummary(
         parts.push(
             `${count(result.notFound.length)} had no submitted application.`,
         )
+    if (result.locked.length)
+        parts.push(
+            `Skipped ${count(result.locked.length)} with locked decisions.`,
+        )
+    if (result.invalidReimbursement.length)
+        parts.push(
+            `Check the travel cap for ${count(result.invalidReimbursement.length)} still selected.`,
+        )
     if (result.failed.length)
         parts.push(
             `${count(result.failed.length)} failed (${result.error}) and ${result.failed.length === 1 ? "is" : "are"} still selected.`,
         )
     return {
-        kind: result.failed.length ? "error" : "ok",
+        kind:
+            result.failed.length ||
+            result.invalidReimbursement.length ||
+            result.locked.length ||
+            result.notFound.length
+                ? "error"
+                : "ok",
         text: parts.join(" "),
     }
 }

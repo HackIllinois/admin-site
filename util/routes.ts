@@ -18,7 +18,7 @@ import {
 import { usePathname } from "next/navigation"
 import { isRouteActive, type NavGroupId } from "./nav-groups"
 import type { Role } from "@/generated"
-import { hasStaffAccess } from "./staff-access"
+import { hasAdminAccess, hasStaffAccess, requiresAdmin } from "./staff-access"
 
 export const routes = [
     {
@@ -116,7 +116,11 @@ export const routes = [
 ]
 
 export function accessibleRoutes(roles: Role[]) {
-    return routes.filter((route) => !route.staffOnly || hasStaffAccess(roles))
+    return routes.filter((route) =>
+        requiresAdmin(route.path)
+            ? hasAdminAccess(roles)
+            : !route.staffOnly || hasStaffAccess(roles),
+    )
 }
 
 export function useRouteOpen(roles: Role[]) {

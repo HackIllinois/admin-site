@@ -5,9 +5,11 @@ import {
     initials,
     parseReimbursement,
     shouldSendDecision,
+    suggestedReimbursement,
 } from "@/util/review-decision"
 import {
     hasFourPlusHackathons,
+    isScoredReview,
     NO_BOOSTERS,
     formatHumanTotal,
     readRubric,
@@ -15,6 +17,7 @@ import {
 } from "@/util/review-rubric"
 import { mergeReviewComment, parseReviewComment } from "@/util/review-comment"
 import { assignableReviewers, reviewerRows } from "@/util/review-reviewers"
+import { canSetTag, isTagLocked, lockReason } from "@/util/admissions/tag-rules"
 import { hasAdminAccess } from "@/util/staff-access"
 import { finalGradeText } from "@/util/finalize-grades"
 import Link from "next/link"
@@ -31,42 +34,23 @@ import {
     submitTag,
     type ReviewData,
 } from "./api"
-import { DecisionCard } from "./DecisionCard"
+import { gradedBy } from "@/util/admissions-list"
+import { localPreviewEnabled } from "@/util/local-preview"
+import { DecisionCard, TAG_PICKER_ID } from "./DecisionCard"
 import { ScoreCard } from "./ScoreCard"
 import { TagPill, TrackPill } from "./TagPill"
 import { applicantInterest, interestLabel } from "@/util/applicant-interest"
 import { externalUrl } from "@/util/external-url"
 import { autoReferralReason, referralLines } from "@/util/referral"
+import { applicationQuestions } from "@/util/admissions/questions"
 import styles from "./style.module.scss"
 
-const ANSWERS: {
-    key:
-        | "application1"
-        | "application2"
-        | "application3"
-        | "applicationOptional"
-        | "hardwareInterest"
-        | "firstHackathonReason"
-        | "eventSuggestions"
-    title: string
-}[] = [
-    {
-        key: "application1",
-        title: "Tell us about a project you have enjoyed working on, technical or non-technical.",
-    },
-    {
-        key: "application2",
-        title: "Pick a product you like: what's one thing you'd change to make it better and why?",
-    },
-    {
-        key: "application3",
-        title: "Why are you interested in attending hackathons, and what do you hope to gain out of HackIllinois?",
-    },
-    { key: "applicationOptional", title: "Optional question" },
-    { key: "hardwareInterest", title: "Hardware interest" },
-    { key: "firstHackathonReason", title: "Why this is their first hackathon" },
-    { key: "eventSuggestions", title: "Event suggestions" },
-]
+// The tag choices can sit below the fold, or inside the scrolling review column
+function showTagPicker() {
+    const picker = document.getElementById(TAG_PICKER_ID)
+    picker?.scrollIntoView({ block: "center" })
+    picker?.focus({ preventScroll: true })
+}
 
 export function ReviewPage() {
     const router = useRouter()
@@ -82,6 +66,7 @@ export function ReviewPage() {
     const [boosters, setBoosters] = useState<BoosterChecks>(NO_BOOSTERS)
     const [tag, setTag] = useState<ApplicantTag>("IN_REVIEW")
     const [reimbursement, setReimbursement] = useState("")
+    const [reviewChanged, setReviewChanged] = useState(false)
     const [notes, setNotes] = useState("")
     const [saving, setSaving] = useState(false)
     const [busy, setBusy] = useState(false)
@@ -95,7 +80,8 @@ export function ReviewPage() {
         setData(d)
         setSaving(false)
         setTag(d.tag)
-        setReimbursement("")
+        setReviewChanged(false)
+        setReimbursement(d.reimbursement?.toString() ?? "")
         // Earlier notes load into the box, so saving edits them, not erases them.
         setNotes(parseReviewComment(mine?.comment).notes)
         setSaveError(null)
@@ -172,7 +158,9 @@ export function ReviewPage() {
                 ? {
                       ...prev,
                       details: fresh.details,
+                      lock: fresh.lock,
                       reviewers: fresh.reviewers,
+                      reviewerScores: fresh.reviewerScores,
                   }
                 : prev,
         )
@@ -228,7 +216,7 @@ export function ReviewPage() {
     }
 
     const changeReviewer = async (action: () => Promise<void>) => {
-        if (!data || !hasAdminAccess(data.myRoles)) {
+        if (!data || data.lock || !hasAdminAccess(data.myRoles)) {
             setSaveError("Only admins can reassign reviewers.")
             return
         }
@@ -245,54 +233,67 @@ export function ReviewPage() {
     }
 
     const onSave = async () => {
-        if (!data) return
-        const { details } = data
-        // The server refuses too; this keeps the message friendly
-        if (details.locked && !hasAdminAccess(data.myRoles)) {
-            setSaveError("Grades are finalized. Only admins can change them.")
-            return
-        }
-        if (technical === null || passion === null) {
-            setSaveError("Pick technical and passion scores before saving.")
+        if (!data || saving || busy || localPreviewEnabled()) return
+        const admin = hasAdminAccess(data.myRoles)
+        if (data.details.locked && !admin) return
+        if (data.lock && data.lock.state !== "sent") return
+        const decisionChanged =
+            !isTagLocked(data.lock, admin) &&
+            canSetTag(admin, data.tag, tag) &&
+            (admin
+                ? shouldSendDecision(
+                      data.tag,
+                      tag,
+                      reimbursement,
+                      data.reimbursement,
+                  )
+                : tag !== data.tag)
+        if (data.lock && !decisionChanged && !reviewChanged) {
+            setSaveError("There are no changes to save.")
             return
         }
         let amount = 0
-        if (
-            tag === "ADMITTED_REIMBURSED" &&
-            shouldSendDecision(data.tag, tag, reimbursement)
-        ) {
-            const parsed = parseReimbursement(reimbursement)
+        if (decisionChanged && tag === "ADMITTED_REIMBURSED") {
+            const cap = data.reimbursementCap
+            const parsed = parseReimbursement(reimbursement, cap)
             if (parsed === null) {
                 setSaveError(
-                    "Enter a travel reimbursement amount above $0, or choose Admitted.",
+                    cap == null
+                        ? "Confirm the Travel cap before saving a reimbursed decision."
+                        : `Enter more than $0 and no more than $${cap}, or choose Admitted.`,
                 )
                 return
             }
             amount = parsed
         }
 
-        const mine = details.reviews.find((x) => x.reviewerId === data.myId)
-        // The rubric has no "changed the AI score" step; earlier reasons stay
-        const comment = mergeReviewComment(mine?.comment, {
-            edited: false,
-            reason: "",
-            notes,
-        })
-
-        setSaving(true)
-        setSaveError(null)
-        try {
-            await submitRubric(data.id, {
+        // A decision-only save must not add a review or change an existing score.
+        let review
+        if (reviewChanged || !decisionChanged) {
+            if (technical === null || passion === null) {
+                setSaveError("Pick technical and passion scores before saving.")
+                return
+            }
+            const mine = data.details.reviews.find(
+                (r) => r.reviewerId === data.myId,
+            )
+            const comment = mergeReviewComment(mine?.comment, {
+                edited: false,
+                reason: "",
+                notes,
+            })
+            review = {
                 technical,
                 passion,
                 boosters,
                 ...(comment ? { comment } : {}),
-            })
-            if (shouldSendDecision(data.tag, tag, reimbursement)) {
-                const saved = await submitTag(data.id, tag, amount)
-                setTag(saved)
-                setData((prev) => (prev ? { ...prev, tag: saved } : prev))
             }
+        }
+        setSaving(true)
+        setSaveError(null)
+        try {
+            if (review) await submitRubric(data.id, review)
+            if (decisionChanged) await submitTag(data.id, tag, amount)
             router.push("/admissions/review")
         } catch (e) {
             setSaveError(errorMessage(e))
@@ -323,18 +324,30 @@ export function ReviewPage() {
 
     const reg = data.registration
     const portfolio = externalUrl(reg.portfolioLink)
-    const myLegacyScore = readRubric(
-        data.details.reviews.find((r) => r.reviewerId === data.myId),
-    ).score
+    const myReview = data.details.reviews.find(
+        (r) => r.reviewerId === data.myId,
+    )
+    const myLegacyScore = readRubric(myReview).score
     const fullName = [reg.firstName, reg.lastName].filter(Boolean).join(" ")
     const referral = referralLines(data.details.referral)
     const names = new Map(data.staff.map((u) => [u.userId, u.name]))
     const reviewers = reviewerRows(data.reviewers, names, data.myId)
     const assigned = new Set(reviewers.map((r) => r.reviewerId))
-    const canManageReviewers = hasAdminAccess(data.myRoles)
-    // Finalized applications are read-only for everyone but admins
-    const lockedForMe = data.details.locked && !canManageReviewers
-    const addable = canManageReviewers
+    const isAdmin = hasAdminAccess(data.myRoles)
+    const showAi = isAdmin && isScoredReview(myReview)
+    const preview = localPreviewEnabled()
+    const finalizedForStaff = data.details.locked && !isAdmin
+    const readOnly = preview || finalizedForStaff
+    const tagLocked = readOnly || isTagLocked(data.lock, isAdmin)
+    const canEditTag = !tagLocked && (isAdmin || data.tag === "IN_REVIEW")
+    const gradesLocked = readOnly || data.lock !== undefined
+    // Notes are saved with the reviewer's grades, so they need a scored rubric once those lock.
+    const notesLocked =
+        readOnly ||
+        (data.lock !== undefined &&
+            (data.lock.state !== "sent" ||
+                readRubric(myReview).technical === null))
+    const addable = isAdmin
         ? assignableReviewers(data.staff, assigned, data.myId)
         : []
 
@@ -345,6 +358,11 @@ export function ReviewPage() {
                     ← All applicants
                 </Link>
             </div>
+            {localPreviewEnabled() ? (
+                <p className={styles.muted} role="status">
+                    Local preview with sample data. Actions are disabled.
+                </p>
+            ) : null}
 
             <div className={styles.columns}>
                 <section className={styles.main}>
@@ -357,10 +375,31 @@ export function ReviewPage() {
                                 <h1>{fullName || "Unnamed applicant"}</h1>
                                 <div>{reg.email}</div>
                             </div>
-                            <TagPill tag={data.tag} dot />
-                            {data.track ? (
-                                <TrackPill track={data.track} dot />
-                            ) : null}
+                            <div className={styles.pills}>
+                                <span className={styles.tagStatus}>
+                                    <TagPill tag={data.tag} dot />
+                                    {canEditTag ? (
+                                        <button
+                                            type="button"
+                                            className={styles.button}
+                                            onClick={showTagPicker}
+                                        >
+                                            Change tag
+                                        </button>
+                                    ) : null}
+                                </span>
+                                {gradedBy(data.reviewers, data.myId) ? (
+                                    <span
+                                        className={styles.graded}
+                                        title="You have scored this application"
+                                    >
+                                        Graded by you
+                                    </span>
+                                ) : null}
+                                {data.track ? (
+                                    <TrackPill track={data.track} dot />
+                                ) : null}
+                            </div>
                         </div>
                         <dl className={styles.facts}>
                             <div>
@@ -377,23 +416,29 @@ export function ReviewPage() {
                                 <dt>Hackathons before</dt>
                                 <dd>{reg.hackathonsParticipated || "—"}</dd>
                             </div>
-                            <div>
-                                <dt>Rubric average</dt>
-                                <dd>{formatHumanTotal(data.humanTotal)}</dd>
-                            </div>
-                            <div>
-                                <dt title="0.3 × AI score + 0.7 × normalized technical + passion score (no boosters)">
-                                    Final grade
-                                </dt>
-                                <dd>
-                                    {finalGradeText(data.details.finalGrade)}
-                                    {data.details.locked ? (
-                                        <span className={styles.lockedPill}>
-                                            Locked
-                                        </span>
-                                    ) : null}
-                                </dd>
-                            </div>
+                            {isAdmin && (
+                                <div>
+                                    <dt>Rubric average</dt>
+                                    <dd>{formatHumanTotal(data.humanTotal)}</dd>
+                                </div>
+                            )}
+                            {isAdmin && (
+                                <div>
+                                    <dt title="30% AI and 70% normalized technical and passion scores, excluding boosters">
+                                        Final grade
+                                    </dt>
+                                    <dd>
+                                        {finalGradeText(
+                                            data.details.finalGrade,
+                                        )}
+                                        {data.details.locked && (
+                                            <span className={styles.lockedPill}>
+                                                Locked
+                                            </span>
+                                        )}
+                                    </dd>
+                                </div>
+                            )}
                             <div>
                                 <dt>Interest</dt>
                                 <dd>{interestLabel(applicantInterest(reg))}</dd>
@@ -480,10 +525,22 @@ export function ReviewPage() {
                         )}
                     </div>
 
-                    <div className={styles.card}>
-                        <h2 className={styles.cardTitle}>WRITTEN ANSWERS</h2>
-                        {ANSWERS.map(({ key, title }) => {
+                    <section
+                        className={`${styles.card} ${styles.answers}`}
+                        aria-labelledby="written-answers"
+                        tabIndex={0}
+                    >
+                        <h2 className={styles.cardTitle} id="written-answers">
+                            WRITTEN ANSWERS
+                        </h2>
+                        {applicationQuestions.map(({ key, title }) => {
                             const text = reg[key]
+                            if (
+                                !text &&
+                                (key === "hardwareInterest" ||
+                                    key === "firstHackathonReason")
+                            )
+                                return null
                             return (
                                 <div key={key} className={styles.answer}>
                                     <h3>{title}</h3>
@@ -497,52 +554,119 @@ export function ReviewPage() {
                                 </div>
                             )
                         })}
-                    </div>
+                    </section>
                 </section>
 
                 <aside className={styles.side}>
-                    <ScoreCard
-                        aiScore={data.details.aiScore}
-                        aiReasons={data.details.aiReasons}
-                        aiGradedAt={data.details.aiGradedAt}
-                        technical={technical}
-                        passion={passion}
-                        boosters={boosters}
-                        fourPlusHackathons={hasFourPlusHackathons(
-                            reg.hackathonsParticipated,
-                        )}
-                        autoReferralReason={autoReferralReason(
-                            data.details.referral,
-                        )}
-                        legacyScore={myLegacyScore}
-                        disabled={saving || lockedForMe}
-                        onTechnical={setTechnical}
-                        onPassion={setPassion}
-                        onBooster={(key, on) =>
-                            setBoosters((prev) => ({ ...prev, [key]: on }))
-                        }
-                    />
                     <DecisionCard
                         tag={tag}
+                        savedTag={data.tag}
                         reimbursement={reimbursement}
+                        reimbursementCap={data.reimbursementCap}
+                        requestedTravel={
+                            data.registration.requestTravelReimbursement
+                        }
+                        residence={[
+                            data.registration.state,
+                            data.registration.country,
+                        ]
+                            .filter(Boolean)
+                            .join(", ")}
                         reviewers={reviewers}
+                        reviewerScores={data.reviewerScores}
                         addable={addable}
-                        canManageReviewers={canManageReviewers}
+                        isAdmin={isAdmin}
+                        myId={data.myId}
                         notes={notes}
                         saving={saving}
-                        busy={busy}
-                        locked={lockedForMe}
-                        onTag={setTag}
-                        onReimbursement={setReimbursement}
+                        busy={busy || localPreviewEnabled()}
+                        onTag={(next) => {
+                            setSaveError(null)
+                            if (
+                                next === "ADMITTED_REIMBURSED" &&
+                                next !== tag
+                            ) {
+                                setReimbursement(
+                                    suggestedReimbursement(
+                                        reimbursement,
+                                        data.registration
+                                            .requestTravelReimbursement,
+                                        data.reimbursementCap,
+                                    ),
+                                )
+                            }
+                            setTag(next)
+                        }}
+                        onReimbursement={(value) => {
+                            setSaveError(null)
+                            setReimbursement(value)
+                        }}
                         onAddReviewer={(rid) =>
                             changeReviewer(() => addReviewer(data.id, rid))
                         }
                         onRemoveReviewer={(rid) =>
                             changeReviewer(() => removeReviewer(data.id, rid))
                         }
-                        onNotes={setNotes}
+                        showLockNote={
+                            data.lock !== undefined || finalizedForStaff
+                        }
+                        tagLocked={tagLocked}
+                        gradesLocked={gradesLocked}
+                        notesLocked={notesLocked}
+                        onNotes={(value) => {
+                            setReviewChanged(true)
+                            setNotes(value)
+                        }}
                         onSave={onSave}
-                    />
+                    >
+                        {finalizedForStaff ? (
+                            <p
+                                id="lock-note"
+                                className={styles.lockNote}
+                                role="status"
+                            >
+                                Grades are finalized. This review is read-only.
+                            </p>
+                        ) : (
+                            data.lock && (
+                                <p
+                                    id="lock-note"
+                                    className={styles.lockNote}
+                                    role="status"
+                                >
+                                    {lockReason(data.lock, isAdmin)}
+                                </p>
+                            )
+                        )}
+                        <ScoreCard
+                            aiScore={showAi ? data.details.aiScore : null}
+                            aiReasons={showAi ? data.details.aiReasons : []}
+                            aiGradedAt={showAi ? data.details.aiGradedAt : null}
+                            technical={technical}
+                            passion={passion}
+                            boosters={boosters}
+                            fourPlusHackathons={hasFourPlusHackathons(
+                                reg.hackathonsParticipated,
+                            )}
+                            autoReferralReason={autoReferralReason(
+                                data.details.referral,
+                            )}
+                            legacyScore={myLegacyScore}
+                            disabled={saving || gradesLocked}
+                            onTechnical={(value) => {
+                                setReviewChanged(true)
+                                setTechnical(value)
+                            }}
+                            onPassion={(value) => {
+                                setReviewChanged(true)
+                                setPassion(value)
+                            }}
+                            onBooster={(key, on) => {
+                                setReviewChanged(true)
+                                setBoosters((prev) => ({ ...prev, [key]: on }))
+                            }}
+                        />
+                    </DecisionCard>
                     {saveError ? (
                         <p className={styles.error} role="alert">
                             {saveError}

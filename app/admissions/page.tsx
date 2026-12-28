@@ -9,6 +9,7 @@ import {
     RegistrationService,
     type ApplicantTag,
     type UserInfo,
+    type RegistrationApplicationDraft,
 } from "@/generated"
 import { tagLabel, tagStyle, APPLICANT_TAGS } from "@/util/applicant-tags"
 import {
@@ -17,6 +18,8 @@ import {
     trackStyle,
 } from "@/util/applicant-tracks"
 import {
+    applicantPage,
+    canAssignApplicant,
     computeStats,
     filterApplicants,
     highlightParts,
@@ -34,6 +37,7 @@ import {
     ApplicantListRow,
     BOOSTER_FILTERS,
     aiScoreText,
+    gradedBy,
 } from "@/util/admissions-list"
 import {
     INTEREST_FILTERS,
@@ -41,9 +45,11 @@ import {
 } from "@/util/applicant-interest"
 import { formatHumanTotal } from "@/util/review-rubric"
 import { hasAdminAccess } from "@/util/staff-access"
+import { reviewerChoiceLabel, reviewerChoices } from "@/util/review-reviewers"
 import {
     bulkAssign,
     bulkAssignSummary,
+    setPageSelection,
     withAssignedReviewer,
 } from "@/util/bulk-assign"
 import {
@@ -53,7 +59,6 @@ import {
     errorMessage,
     finalizeGrades,
 } from "./review/api"
-import { selectRange } from "@/util/range-select"
 import {
     finalGradeText,
     finalizeSummary,
@@ -67,6 +72,7 @@ import {
     validReimbursement,
     withTag,
 } from "@/util/bulk-tag"
+import { AnswerComparison } from "./comparison/AnswerComparison"
 import styles from "./style.module.scss"
 import { localPreviewEnabled } from "@/util/local-preview"
 import {
@@ -75,17 +81,89 @@ import {
     type ReferralLinkSummary,
     type ReferralSourceFilter,
 } from "@/util/referral"
+import { toggleRange } from "@/util/filter-select"
 import { FilterSelect } from "@/components/FilterSelect/FilterSelect"
 import { listLinks } from "../referrals/api"
-import { admissionsPreviewApplicants } from "@/util/admissions-preview"
+import {
+    admissionsPreviewApplicants,
+    PREVIEW_MY_ID,
+} from "@/util/admissions-preview"
 
 type LoadState =
     | { status: "loading" }
     | { status: "error"; message: string }
-    | { status: "ready"; rows: ApplicantListRow[] }
+    | {
+          status: "ready"
+          rows: ApplicantListRow[]
+          registrations?: RegistrationApplicationDraft[]
+      }
 
-const TAG_FILTERS: TagFilter[] = ["all", ...APPLICANT_TAGS]
-const TRACK_FILTERS: TrackFilter[] = ["all", ...APPLICANT_TRACKS]
+function FilterPills<T extends string>(props: {
+    label: string
+    values: T[]
+    onChange: (values: T[]) => void
+    options: { value: T; label: string; dot?: string }[]
+    counts?: Record<T | "all", number>
+}) {
+    const { label, values, options, counts, onChange } = props
+    const anchor = useRef<T | null>(null)
+    return (
+        <div role="group" aria-label={label} className={styles.filterRow}>
+            <span className={styles.rowLabel}>{label}</span>
+            <div className={styles.pills}>
+                <button
+                    type="button"
+                    aria-pressed={values.length === 0}
+                    className={styles.pill}
+                    onClick={() => {
+                        anchor.current = null
+                        onChange([])
+                    }}
+                >
+                    {counts ? "All" : "Any"}
+                    {counts && (
+                        <span className={styles.pillCount}>{counts.all}</span>
+                    )}
+                </button>
+                {options.map(({ value, label, dot }) => (
+                    <button
+                        key={value}
+                        type="button"
+                        aria-pressed={values.includes(value)}
+                        className={styles.pill}
+                        onClick={(event) => {
+                            const order = options.map((option) => option.value)
+                            onChange(
+                                toggleRange(
+                                    values,
+                                    order,
+                                    value,
+                                    event.shiftKey && values.length
+                                        ? anchor.current
+                                        : null,
+                                ),
+                            )
+                            anchor.current = value
+                        }}
+                    >
+                        {dot && (
+                            <span
+                                className={styles.pillDot}
+                                style={{ background: dot }}
+                            />
+                        )}
+                        {label}
+                        {counts && (
+                            <span className={styles.pillCount}>
+                                {counts[value]}
+                            </span>
+                        )}
+                    </button>
+                ))}
+            </div>
+        </div>
+    )
+}
 
 // Track and interest tags are a bonus: if their data can't load, show the
 // list without them. Interest needs only registrations; track also needs
@@ -119,29 +197,31 @@ async function loadTrackData() {
     return null
 }
 
-// Who is signed in and which staff can be assigned. Only admins can assign
-// (adonix PR #423); for everyone else, or on failure, it stays hidden.
-async function loadAssignContext() {
+// Who is signed in, for the Graded mark, and which staff can be assigned.
+// Only admins can assign (adonix PR #423); for everyone else, or on failure,
+// assigning stays hidden.
+async function loadAssignContext(): Promise<{
+    myId: string | null
+    assign: { myId: string; reviewers: UserInfo[] } | null
+}> {
+    let myId: string | null = null
     try {
         const me = await AuthService.getAuthRoles()
-        if (!me.data || !hasAdminAccess(me.data.roles)) return null
-        // Reviewers must have the STAFF role, or adonix refuses them
+        if (!me.data) return { myId: null, assign: null }
+        myId = me.data.id
+        if (!hasAdminAccess(me.data.roles)) return { myId, assign: null }
         const staff = await AuthService.getAuthRolesListInfoByRole({
             path: { role: "STAFF" },
         })
         if (!staff.data) {
             console.error("[admissions-list] staff failed", staff.error)
-            return null
+            return { myId, assign: null }
         }
-        return { myId: me.data.id, reviewers: staff.data.userInfo }
+        return { myId, assign: { myId, reviewers: staff.data.userInfo } }
     } catch (error) {
         console.error("[admissions-list] assign context threw", error)
-        return null
+        return { myId, assign: null }
     }
-}
-
-function scoreText(score: number | null): string {
-    return score === null ? "—" : String(score)
 }
 
 function Highlight(props: { text: string; query: string }) {
@@ -186,19 +266,35 @@ function StatCard(props: { label: string; value: number; total?: number }) {
     )
 }
 
+const emptyFilters = {
+    query: "",
+    reviewer: [] as string[],
+    tag: [] as TagFilter[],
+    school: [] as string[],
+    boosters: [] as BoosterFilter[],
+    track: [] as TrackFilter[],
+    interest: [] as InterestFilter[],
+    referralSource: [] as ReferralSourceFilter[],
+}
+
 export default function Admissions() {
     const localPreview = localPreviewEnabled()
     const [state, setState] = useState<LoadState>({ status: "loading" })
     const [attempt, setAttempt] = useState(0)
-    const [query, setQuery] = useState("")
-    const [reviewer, setReviewer] = useState("all")
-    const [tag, setTag] = useState<TagFilter>("all")
-    const [school, setSchool] = useState("")
-    const [boosters, setBoosters] = useState<BoosterFilter[]>([])
-    const [track, setTrack] = useState<TrackFilter>("all")
-    const [interest, setInterest] = useState<InterestFilter>("all")
-    const [referralSource, setReferralSource] =
-        useState<ReferralSourceFilter>("all")
+    const [filters, setFilters] = useState(emptyFilters)
+    const {
+        query,
+        reviewer,
+        tag,
+        school,
+        boosters,
+        track,
+        interest,
+        referralSource,
+    } = filters
+    const [requestedPage, setRequestedPage] = useState(1)
+    const resultsRef = useRef<HTMLDivElement>(null)
+    const selectionAnchor = useRef<string | null>(null)
     // All referral links, so that a link with no applicants yet is a choice.
     // Only admins can list them; for staff, the links in the rows are used.
     const [referralLinks, setReferralLinks] = useState<ReferralLinkSummary[]>(
@@ -208,6 +304,7 @@ export default function Admissions() {
         myId: string
         reviewers: UserInfo[]
     } | null>(null)
+    const [myId, setMyId] = useState<string | null>(null)
     const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
     const [assignee, setAssignee] = useState("")
     const [assigning, setAssigning] = useState(false)
@@ -216,8 +313,9 @@ export default function Admissions() {
         text: string
     } | null>(null)
     const selectAllRef = useRef<HTMLInputElement>(null)
-    // The last row checked or unchecked, where a shift-click range starts
-    const lastClicked = useRef<string | null>(null)
+    const [gradeSort, setGradeSort] = useState<
+        "ascending" | "descending" | "none"
+    >("none")
     const [bulkTagValue, setBulkTagValue] = useState<ApplicantTag | "">("")
     const [bulkReimbursement, setBulkReimbursement] = useState("")
     const [tagging, setTagging] = useState(false)
@@ -233,14 +331,20 @@ export default function Admissions() {
         const source = new URLSearchParams(window.location.search).get(
             "referral",
         )
-        if (source) setReferralSource(source)
+        if (source && source !== "all")
+            setFilters((prev) => ({ ...prev, referralSource: [source] }))
     }, [])
 
     useEffect(() => {
-        if (localPreview) return
+        if (localPreview) {
+            setMyId(PREVIEW_MY_ID)
+            return
+        }
         let cancelled = false
         loadAssignContext().then((context) => {
-            if (!cancelled) setAssignContext(context)
+            if (cancelled) return
+            setMyId(context.myId)
+            setAssignContext(context.assign)
         })
         return () => {
             cancelled = true
@@ -293,7 +397,11 @@ export default function Admissions() {
                           trackData.decisions,
                       )
                     : result.data
-                setState({ status: "ready", rows })
+                setState({
+                    status: "ready",
+                    rows,
+                    registrations: trackData?.registrations,
+                })
             })
             .catch((error) => {
                 if (cancelled) return
@@ -337,97 +445,89 @@ export default function Admissions() {
         () => interestCounts(allRows, reviewer),
         [allRows, reviewer],
     )
-    const visible = useMemo(
-        () =>
-            filterApplicants(allRows, {
-                query,
-                reviewer,
-                tag,
-                school,
-                boosters,
-                referralSource,
-                track,
-                interest,
-            }),
-        [
-            allRows,
-            query,
-            reviewer,
-            tag,
-            school,
-            boosters,
-            referralSource,
-            track,
-            interest,
-        ],
+    const matches = useMemo(
+        () => filterApplicants(allRows, filters, gradeSort),
+        [allRows, filters, gradeSort],
     )
+    const {
+        rows: pageRows,
+        page,
+        totalPages,
+        first,
+    } = applicantPage(matches, requestedPage)
 
     const activeFilters = [
         query.trim() !== "",
-        reviewer !== "all",
-        school !== "",
-        tag !== "all",
-        track !== "all",
-        interest !== "all",
+        reviewer.length > 0,
+        school.length > 0,
+        tag.length > 0,
+        track.length > 0,
+        interest.length > 0,
         boosters.length > 0,
-        referralSource !== "all",
+        referralSource.length > 0,
     ].filter(Boolean).length
 
     const canAssign = assignContext !== null
-    // Staff other than you, as on the review page
+    // You first, then the rest of the staff list
     const assignees = useMemo(
         () =>
-            (assignContext?.reviewers ?? [])
-                .filter((a) => a.userId !== assignContext?.myId)
-                .sort((a, b) => a.name.localeCompare(b.name)),
+            assignContext
+                ? reviewerChoices(assignContext.reviewers, assignContext.myId)
+                : [],
         [assignContext],
     )
-    // Only rows on screen count, so a filter never hides a selected row
-    const selectedVisible = useMemo(
-        () => visible.filter((r) => selected.has(r.userId)),
-        [visible, selected],
+    const assignable = useMemo(
+        () => matches.filter(canAssignApplicant),
+        [matches],
     )
-    const allVisibleSelected =
-        visible.length > 0 && selectedVisible.length === visible.length
+    const selectedMatches = useMemo(
+        () => assignable.filter((r) => selected.has(r.userId)),
+        [assignable, selected],
+    )
+    const pageIds = pageRows.filter(canAssignApplicant).map((r) => r.userId)
+    const pageCount = pageIds.filter((id) => selected.has(id)).length
+    const pageSelected = pageIds.length > 0 && pageCount === pageIds.length
 
     useEffect(() => {
         if (selectAllRef.current)
-            selectAllRef.current.indeterminate =
-                selectedVisible.length > 0 && !allVisibleSelected
-    }, [selectedVisible.length, allVisibleSelected])
+            selectAllRef.current.indeterminate = pageCount > 0 && !pageSelected
+    }, [pageCount, pageSelected])
 
-    // Shift-click checks (or unchecks) every row on screen between this row
-    // and the last one clicked
-    const toggleRow = (userId: string, shift: boolean) => {
+    const clearSelection = () => {
+        selectionAnchor.current = null
+        setSelected(new Set())
         setAssignMessage(null)
-        const anchor = shift ? lastClicked.current : null
-        setSelected((prev) =>
-            selectRange(
-                prev,
-                visible.map((r) => r.userId),
-                anchor,
-                userId,
-            ),
-        )
-        lastClicked.current = userId
     }
 
-    const toggleAllVisible = () => {
+    const changeFilters = (patch: Partial<typeof emptyFilters>) => {
+        setFilters((prev) => ({ ...prev, ...patch }))
+        setRequestedPage(1)
+        clearSelection()
+    }
+
+    const toggleRow = (userId: string, shift: boolean) => {
         setAssignMessage(null)
+        const anchor = shift ? selectionAnchor.current : null
         setSelected(
-            allVisibleSelected
-                ? new Set()
-                : new Set(visible.map((r) => r.userId)),
+            (prev) => new Set(toggleRange([...prev], pageIds, userId, anchor)),
         )
+        selectionAnchor.current = userId
+    }
+
+    const togglePage = (checked: boolean) => {
+        selectionAnchor.current = null
+        setAssignMessage(null)
+        setSelected((prev) => setPageSelection(prev, pageIds, checked))
     }
 
     const onAssign = async () => {
         const reviewer = assignees.find((a) => a.userId === assignee)
-        if (!reviewer || selectedVisible.length === 0) return
+        if (!reviewer || selectedMatches.length === 0) return
+        selectionAnchor.current = null
         setAssigning(true)
         setAssignMessage(null)
         const result = await bulkAssign(
-            selectedVisible.map((r) => r.userId),
+            selectedMatches.map((r) => r.userId),
             reviewer.userId,
             bulkAssignReviewer,
             errorMessage,
@@ -440,7 +540,7 @@ export default function Admissions() {
         setState((prev) =>
             prev.status === "ready"
                 ? {
-                      status: "ready",
+                      ...prev,
                       rows: withAssignedReviewer(
                           prev.rows,
                           assignedIds,
@@ -452,7 +552,12 @@ export default function Admissions() {
         // Failures stay selected so they can be retried
         setSelected(new Set(result.failed))
         setAssigning(false)
-        setAssignMessage(bulkAssignSummary(result, reviewer.name))
+        setAssignMessage(
+            bulkAssignSummary(
+                result,
+                reviewer.userId === assignContext?.myId ? "you" : reviewer.name,
+            ),
+        )
     }
 
     const bulkAmount =
@@ -462,12 +567,13 @@ export default function Admissions() {
     const busy = assigning || tagging || finalizing !== null
 
     const onBulkTag = async () => {
-        if (!canBulkTag || selectedVisible.length === 0) return
+        if (!isAdmin || busy || !canBulkTag || !selectedMatches.length) return
         const newTag = bulkTagValue
+        selectionAnchor.current = null
         setTagging(true)
         setAssignMessage(null)
         const result = await bulkTag(
-            selectedVisible.map((r) => r.userId),
+            selectedMatches.map((r) => r.userId),
             newTag,
             bulkAmount,
             bulkSetTag,
@@ -476,24 +582,22 @@ export default function Admissions() {
         const updated = new Set(result.updated)
         setState((prev) =>
             prev.status === "ready"
-                ? { status: "ready", rows: withTag(prev.rows, updated, newTag) }
+                ? { ...prev, rows: withTag(prev.rows, updated, newTag) }
                 : prev,
         )
-        // Failures stay selected so they can be retried
-        setSelected(new Set(result.failed))
+        setSelected(new Set([...result.failed, ...result.invalidReimbursement]))
         setTagging(false)
         setAssignMessage(bulkTagSummary(result, newTag))
     }
 
     const onFinalize = async () => {
+        if (!isAdmin || busy || state.status !== "ready") return
         const graded = allRows.filter(isGradedRow).length
         if (
             !window.confirm(
-                `Finalize grades for ${graded} graded ${graded === 1 ? "application" : "applications"}?\n\n` +
-                    "Graded applications without an AI score are graded by AI first. " +
-                    "Each gets a final grade of 0.3 × AI score + 0.7 × normalized human score " +
-                    "(technical + passion, normalized per reviewer; boosters are not counted), " +
-                    "and is then locked: only admins can change its scores or tag.",
+                `Finalize grades for all ${graded} eligible applications, including those outside the current filters?\n\n` +
+                    "Applications missing AI scores are graded first. Final grades combine 30% AI and 70% normalized technical and passion scores, excluding boosters. " +
+                    "Only admins can change finalized grades or tags. Emailed applications are skipped.",
             )
         )
             return
@@ -511,7 +615,7 @@ export default function Admissions() {
             setFinalizing("Finalizing…")
             const result = await finalizeGrades()
             setFinalizeMessage(finalizeSummary(result, ai))
-            // Reload so every row shows its grade and lock
+            clearSelection()
             setAttempt((n) => n + 1)
         } catch (error) {
             setFinalizeMessage({
@@ -523,16 +627,38 @@ export default function Admissions() {
         }
     }
 
-    const clearFilters = () => {
-        setQuery("")
-        setReviewer("all")
-        setSchool("")
-        setTag("all")
-        setTrack("all")
-        setInterest("all")
-        setBoosters([])
-        setReferralSource("all")
+    const goToPage = (next: number) => {
+        selectionAnchor.current = null
+        setRequestedPage(next)
+        resultsRef.current?.focus({ preventScroll: true })
+        resultsRef.current?.scrollIntoView({ block: "start" })
     }
+
+    const pagination = totalPages > 1 && (
+        <nav aria-label="Applicant pages" className={styles.pagination}>
+            <button
+                type="button"
+                className={styles.secondaryButton}
+                aria-label="Previous page"
+                disabled={page === 1 || busy}
+                onClick={() => goToPage(page - 1)}
+            >
+                Previous
+            </button>
+            <span className={styles.resultCount}>
+                Page {page} of {totalPages}
+            </span>
+            <button
+                type="button"
+                className={styles.secondaryButton}
+                aria-label="Next page"
+                disabled={page === totalPages || busy}
+                onClick={() => goToPage(page + 1)}
+            >
+                Next
+            </button>
+        </nav>
+    )
 
     return (
         <div className={styles.admissions}>
@@ -556,37 +682,42 @@ export default function Admissions() {
                         </>
                     ) : (
                         <>
-                            <Link
-                                href="/email"
-                                className={styles.secondaryButton}
-                            >
-                                <svg
-                                    width="16"
-                                    height="16"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                    aria-hidden="true"
+                            {isAdmin && (
+                                <Link
+                                    href="/email"
+                                    className={styles.secondaryButton}
                                 >
-                                    <rect
-                                        x="3"
-                                        y="5"
-                                        width="18"
-                                        height="14"
-                                        rx="2"
-                                    />
-                                    <path d="M3 7l9 6 9-6" />
-                                </svg>
-                                Send email
-                            </Link>
+                                    <svg
+                                        width="16"
+                                        height="16"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                        aria-hidden="true"
+                                    >
+                                        <rect
+                                            x="3"
+                                            y="5"
+                                            width="18"
+                                            height="14"
+                                            rx="2"
+                                        />
+                                        <path d="M3 7l9 6 9-6" />
+                                    </svg>
+                                    Send email
+                                </Link>
+                            )}
                             {isAdmin && (
                                 <button
                                     type="button"
                                     className={styles.secondaryButton}
-                                    disabled={busy || state.status !== "ready"}
+                                    disabled={
+                                        busy ||
+                                        state.status !== "ready" ||
+                                        !allRows.some(isGradedRow)
+                                    }
                                     onClick={onFinalize}
-                                    title="Run the AI grader on graded rows, give each a final grade and lock it"
                                 >
                                     {finalizing ?? "Finalize grades"}
                                 </button>
@@ -614,6 +745,9 @@ export default function Admissions() {
                     {finalizeMessage.text}
                 </p>
             )}
+            {isAdmin && state.status === "ready" && (
+                <AnswerComparison registrations={state.registrations} />
+            )}
 
             {localPreview && (
                 <p className={styles.previewNotice} role="status">
@@ -623,20 +757,25 @@ export default function Admissions() {
 
             <div className={styles.stats}>
                 <StatCard label="Applications" value={stats.total} />
-                <StatCard
-                    label="AI graded"
-                    value={stats.aiGraded}
-                    total={stats.total}
-                />
+                {isAdmin && (
+                    <StatCard
+                        label="AI graded"
+                        value={stats.aiGraded}
+                        total={stats.total}
+                    />
+                )}
                 <StatCard
                     label="Checked by a person"
                     value={stats.checked}
                     total={stats.total}
                 />
-                <StatCard label="Score changed from AI" value={stats.edited} />
             </div>
 
-            <section className={styles.filterPanel} aria-label="Filters">
+            <fieldset
+                className={styles.filterPanel}
+                disabled={busy}
+                aria-label="Filters"
+            >
                 <div className={styles.filterTop}>
                     <label className={styles.search}>
                         <svg
@@ -656,40 +795,38 @@ export default function Admissions() {
                             type="search"
                             placeholder="Search by name, email or school…"
                             value={query}
-                            onChange={(e) => setQuery(e.target.value)}
+                            onChange={(e) =>
+                                changeFilters({ query: e.target.value })
+                            }
                         />
                     </label>
-                    <label className={styles.select}>
-                        <span className={styles.selectLabel}>Reviewer</span>
-                        <select
-                            value={reviewer}
-                            onChange={(e) => setReviewer(e.target.value)}
-                        >
-                            {options.map((o) => (
-                                <option key={o.value} value={o.value}>
-                                    {o.label}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
-                    <label className={styles.select}>
-                        <span className={styles.selectLabel}>School</span>
-                        <select
-                            value={school}
-                            onChange={(e) => setSchool(e.target.value)}
-                        >
-                            {schools.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                    {option.label}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
+                    <FilterSelect
+                        label="Reviewer"
+                        values={reviewer}
+                        groups={[{ options }]}
+                        onChange={(values) =>
+                            changeFilters({ reviewer: values })
+                        }
+                        defaultValue="all"
+                        searchLabel="Search reviewers"
+                        emptyText="No reviewer matches."
+                    />
+                    <FilterSelect
+                        label="School"
+                        values={school}
+                        groups={[{ options: schools }]}
+                        onChange={(values) => changeFilters({ school: values })}
+                        defaultValue=""
+                        searchLabel="Search schools"
+                        emptyText="No school matches."
+                    />
                     <FilterSelect
                         label="Referral"
-                        value={referralSource}
+                        values={referralSource}
                         groups={referralSources}
-                        onChange={setReferralSource}
+                        onChange={(values) =>
+                            changeFilters({ referralSource: values })
+                        }
                         defaultValue="all"
                         searchLabel="Search links and staff"
                         emptyText="No link or staff member matches."
@@ -697,178 +834,123 @@ export default function Admissions() {
                 </div>
 
                 <div className={styles.filterRows}>
-                    <div
-                        role="group"
-                        aria-labelledby="filter-decision"
-                        className={styles.filterRow}
-                    >
-                        <span id="filter-decision" className={styles.rowLabel}>
-                            Decision
-                        </span>
-                        <div className={styles.pills}>
-                            {TAG_FILTERS.map((t) => (
-                                <button
-                                    key={t}
-                                    type="button"
-                                    aria-pressed={tag === t}
-                                    className={styles.pill}
-                                    onClick={() => setTag(t)}
-                                >
-                                    {t !== "all" && (
-                                        <span
-                                            className={styles.pillDot}
-                                            style={{
-                                                background: tagStyle(t).dot,
-                                            }}
-                                        />
-                                    )}
-                                    {t === "all" ? "All" : tagLabel(t)}
-                                    <span className={styles.pillCount}>
-                                        {counts[t]}
-                                    </span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div
-                        role="group"
-                        aria-labelledby="filter-track"
-                        className={styles.filterRow}
-                    >
-                        <span id="filter-track" className={styles.rowLabel}>
-                            Track
-                        </span>
-                        <div className={styles.pills}>
-                            {TRACK_FILTERS.map((t) => (
-                                <button
-                                    key={t}
-                                    type="button"
-                                    aria-pressed={track === t}
-                                    className={styles.pill}
-                                    onClick={() => setTrack(t)}
-                                >
-                                    {t !== "all" && t !== "unknown" && (
-                                        <span
-                                            className={styles.pillDot}
-                                            style={{
-                                                background: trackStyle(t).dot,
-                                            }}
-                                        />
-                                    )}
-                                    {t === "all"
-                                        ? "All"
-                                        : t === "unknown"
-                                          ? "No track"
-                                          : trackLabel(t)}
-                                    <span className={styles.pillCount}>
-                                        {tracks[t]}
-                                    </span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div
-                        role="group"
-                        aria-labelledby="filter-interest"
-                        className={styles.filterRow}
-                    >
-                        <span id="filter-interest" className={styles.rowLabel}>
-                            Interest
-                        </span>
-                        <div className={styles.pills}>
-                            {INTEREST_FILTERS.map((option) => (
-                                <button
-                                    key={option.value}
-                                    type="button"
-                                    aria-pressed={interest === option.value}
-                                    className={styles.pill}
-                                    onClick={() => setInterest(option.value)}
-                                >
-                                    {option.label}
-                                    <span className={styles.pillCount}>
-                                        {interests[option.value]}
-                                    </span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div
-                        role="group"
-                        aria-labelledby="filter-boosters"
-                        className={styles.filterRow}
-                    >
-                        <span id="filter-boosters" className={styles.rowLabel}>
-                            Boosters
-                        </span>
-                        <div className={styles.pills}>
-                            <button
-                                type="button"
-                                aria-pressed={boosters.length === 0}
-                                className={styles.pill}
-                                onClick={() => setBoosters([])}
-                            >
-                                Any
-                            </button>
-                            {BOOSTER_FILTERS.map((booster) => (
-                                <button
-                                    key={booster.value}
-                                    type="button"
-                                    aria-pressed={boosters.includes(
-                                        booster.value,
-                                    )}
-                                    className={styles.pill}
-                                    onClick={() =>
-                                        setBoosters((selected) =>
-                                            selected.includes(booster.value)
-                                                ? selected.filter(
-                                                      (value) =>
-                                                          value !==
-                                                          booster.value,
-                                                  )
-                                                : [...selected, booster.value],
-                                        )
-                                    }
-                                >
-                                    {booster.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
+                    <FilterPills
+                        label="Tag"
+                        values={tag}
+                        onChange={(values) => changeFilters({ tag: values })}
+                        options={APPLICANT_TAGS.map((value) => ({
+                            value,
+                            label: tagLabel(value),
+                            dot: tagStyle(value).dot,
+                        }))}
+                        counts={counts}
+                    />
+                    <FilterPills
+                        label="Track"
+                        values={track}
+                        onChange={(values) => changeFilters({ track: values })}
+                        options={APPLICANT_TRACKS.map((value) => ({
+                            value,
+                            label: trackLabel(value),
+                            dot: trackStyle(value).dot,
+                        }))}
+                        counts={tracks}
+                    />
+                    <FilterPills
+                        label="Interest"
+                        values={interest}
+                        onChange={(values) =>
+                            changeFilters({ interest: values })
+                        }
+                        options={INTEREST_FILTERS.filter(
+                            (option) => option.value !== "all",
+                        )}
+                        counts={interests}
+                    />
+                    <FilterPills
+                        label="Boosters"
+                        values={boosters}
+                        onChange={(values) =>
+                            changeFilters({ boosters: values })
+                        }
+                        options={BOOSTER_FILTERS}
+                    />
+                    <span className={styles.resultCount}>
+                        Choose one or more options per filter. Shift-click to
+                        select a range.
+                    </span>
                 </div>
 
-                <div className={styles.filterFooter}>
+                <div
+                    ref={resultsRef}
+                    tabIndex={-1}
+                    className={styles.filterFooter}
+                >
                     <span className={styles.resultCount} aria-live="polite">
-                        {state.status === "ready"
-                            ? `Showing ${visible.length} of ${allRows.length} applicants`
-                            : "Loading applicants…"}
+                        {state.status === "ready" ? (
+                            <>
+                                Showing{" "}
+                                {first
+                                    ? `${first}–${first + pageRows.length - 1}`
+                                    : 0}{" "}
+                                of {matches.length} applicants
+                                {matches.length !== allRows.length &&
+                                    ` (${allRows.length} total)`}
+                            </>
+                        ) : (
+                            "Loading applicants…"
+                        )}
                     </span>
                     {activeFilters > 0 && (
                         <button
                             type="button"
                             className={styles.clearButton}
-                            onClick={clearFilters}
+                            onClick={() => changeFilters(emptyFilters)}
                         >
                             Clear {activeFilters}{" "}
                             {activeFilters === 1 ? "filter" : "filters"}
                         </button>
                     )}
+                    {pagination}
                 </div>
-            </section>
+            </fieldset>
 
-            {canAssign && (selectedVisible.length > 0 || assignMessage) && (
+            {canAssign && (selectedMatches.length > 0 || assignMessage) && (
                 <div
                     className={styles.bulkBar}
                     role="region"
                     aria-label="Change selected applications"
                 >
-                    {selectedVisible.length > 0 && (
+                    {selectedMatches.length > 0 && (
                         <>
-                            <span className={styles.bulkCount}>
-                                {selectedVisible.length} selected
+                            <span
+                                className={styles.bulkCount}
+                                aria-live="polite"
+                            >
+                                {selectedMatches.length} selected
                             </span>
+                            {pageSelected &&
+                                selectedMatches.length < assignable.length && (
+                                    <button
+                                        type="button"
+                                        className={styles.clearButton}
+                                        disabled={busy}
+                                        onClick={() => {
+                                            selectionAnchor.current = null
+                                            setAssignMessage(null)
+                                            setSelected(
+                                                new Set(
+                                                    assignable.map(
+                                                        (r) => r.userId,
+                                                    ),
+                                                ),
+                                            )
+                                        }}
+                                    >
+                                        Select all {assignable.length} matching
+                                        applications
+                                    </button>
+                                )}
                             <label className={styles.select}>
                                 <span className={styles.selectLabel}>
                                     Assign to
@@ -883,7 +965,10 @@ export default function Admissions() {
                                     <option value="">Choose a reviewer…</option>
                                     {assignees.map((a) => (
                                         <option key={a.userId} value={a.userId}>
-                                            {a.name}
+                                            {reviewerChoiceLabel(
+                                                a,
+                                                assignContext?.myId ?? "",
+                                            )}
                                         </option>
                                     ))}
                                 </select>
@@ -896,7 +981,7 @@ export default function Admissions() {
                             >
                                 {assigning
                                     ? "Assigning…"
-                                    : `Assign ${selectedVisible.length}`}
+                                    : `Assign ${selectedMatches.length}`}
                             </button>
                             <label className={styles.select}>
                                 <span className={styles.selectLabel}>
@@ -926,7 +1011,8 @@ export default function Admissions() {
                                     </span>
                                     <input
                                         type="number"
-                                        min={1}
+                                        min={0.01}
+                                        step="any"
                                         className={styles.amountInput}
                                         aria-label="Travel reimbursement"
                                         placeholder="Amount"
@@ -946,16 +1032,13 @@ export default function Admissions() {
                             >
                                 {tagging
                                     ? "Tagging…"
-                                    : `Tag ${selectedVisible.length}`}
+                                    : `Tag ${selectedMatches.length}`}
                             </button>
                             <button
                                 type="button"
                                 className={styles.clearButton}
                                 disabled={busy}
-                                onClick={() => {
-                                    setSelected(new Set())
-                                    setAssignMessage(null)
-                                }}
+                                onClick={clearSelection}
                             >
                                 Clear selection
                             </button>
@@ -993,30 +1076,60 @@ export default function Admissions() {
                                     <input
                                         ref={selectAllRef}
                                         type="checkbox"
-                                        aria-label="Select all shown applications"
-                                        checked={allVisibleSelected}
-                                        disabled={busy || visible.length === 0}
-                                        onChange={toggleAllVisible}
+                                        aria-label="Select all applications on this page"
+                                        checked={pageSelected}
+                                        disabled={busy || pageIds.length === 0}
+                                        onChange={(event) =>
+                                            togglePage(event.target.checked)
+                                        }
                                     />
                                 </span>
                             )}
                             <span role="columnheader">Applicant</span>
                             <span role="columnheader">School</span>
                             <span role="columnheader">Reviewers</span>
-                            <span role="columnheader">AI score</span>
-                            <span role="columnheader">Final score</span>
                             <span
                                 role="columnheader"
-                                title="Average rubric total from reviewers"
+                                title={
+                                    isAdmin
+                                        ? "Average total including boosters"
+                                        : "Your total including boosters"
+                                }
                             >
-                                Rubric avg
+                                {isAdmin ? "Human average" : "Your score"}
                             </span>
-                            <span
-                                role="columnheader"
-                                title="0.3 × AI score + 0.7 × normalized technical + passion score (no boosters), set when an admin finalizes grades"
-                            >
-                                Final grade
-                            </span>
+                            {isAdmin && (
+                                <span role="columnheader">AI score</span>
+                            )}
+                            {isAdmin && (
+                                <span role="columnheader" aria-sort={gradeSort}>
+                                    <button
+                                        type="button"
+                                        className={styles.gradeSort}
+                                        disabled={busy}
+                                        onClick={() => {
+                                            selectionAnchor.current = null
+                                            setRequestedPage(1)
+                                            setGradeSort(
+                                                gradeSort === "descending"
+                                                    ? "ascending"
+                                                    : gradeSort === "ascending"
+                                                      ? "none"
+                                                      : "descending",
+                                            )
+                                        }}
+                                    >
+                                        Final grade{" "}
+                                        <span aria-hidden="true">
+                                            {gradeSort === "descending"
+                                                ? "↓"
+                                                : gradeSort === "ascending"
+                                                  ? "↑"
+                                                  : "↕"}
+                                        </span>
+                                    </button>
+                                </span>
+                            )}
                             <span role="columnheader">Tag</span>
                             <span role="columnheader">Track</span>
                         </div>
@@ -1044,7 +1157,7 @@ export default function Admissions() {
                                 </button>
                             </div>
                         )}
-                        {state.status === "ready" && visible.length === 0 && (
+                        {state.status === "ready" && matches.length === 0 && (
                             <div className={styles.message}>
                                 <p>
                                     {allRows.length === 0
@@ -1054,8 +1167,14 @@ export default function Admissions() {
                             </div>
                         )}
                         {state.status === "ready" &&
-                            visible.map((r) => {
+                            pageRows.map((r) => {
                                 const style = tagStyle(r.tag)
+                                const humanScore = isAdmin
+                                    ? r.humanTotal
+                                    : r.reviewers.find(
+                                          (review) =>
+                                              review.reviewerId === myId,
+                                      )?.total
                                 const content = (
                                     <>
                                         <span
@@ -1067,6 +1186,16 @@ export default function Admissions() {
                                                     text={r.name}
                                                     query={query}
                                                 />
+                                                {!canAssignApplicant(r) && (
+                                                    <span
+                                                        className={
+                                                            styles.referred
+                                                        }
+                                                        title="A decision email is in progress or has already been sent"
+                                                    >
+                                                        Locked
+                                                    </span>
+                                                )}
                                                 {referralLines(r.referral)
                                                     .length > 0 && (
                                                     <span
@@ -1079,6 +1208,22 @@ export default function Admissions() {
                                                     >
                                                         referred
                                                     </span>
+                                                )}
+                                                {gradedBy(
+                                                    r.reviewers,
+                                                    myId,
+                                                ) && (
+                                                    <>
+                                                        {" "}
+                                                        <span
+                                                            className={
+                                                                styles.graded
+                                                            }
+                                                            title="You have scored this application"
+                                                        >
+                                                            Graded by you
+                                                        </span>
+                                                    </>
                                                 )}
                                             </span>
                                             <span className={styles.email}>
@@ -1110,50 +1255,39 @@ export default function Admissions() {
                                                 : "Unassigned"}
                                         </span>
                                         <span
-                                            className={
-                                                r.aiGradeFailed
-                                                    ? styles.aiFailed
-                                                    : styles.score
-                                            }
-                                            role="cell"
-                                        >
-                                            {aiScoreText(r)}
-                                        </span>
-                                        <span
-                                            className={styles.finalCell}
-                                            role="cell"
-                                        >
-                                            <span className={styles.finalScore}>
-                                                {scoreText(r.finalScore)}
-                                            </span>
-                                            {r.edited && (
-                                                <span className={styles.edited}>
-                                                    edited
-                                                </span>
-                                            )}
-                                        </span>
-                                        <span
                                             className={styles.score}
                                             role="cell"
                                         >
-                                            {formatHumanTotal(r.humanTotal)}
+                                            {formatHumanTotal(humanScore)}
                                         </span>
-                                        <span
-                                            className={styles.finalCell}
-                                            role="cell"
-                                        >
-                                            <span className={styles.finalScore}>
-                                                {finalGradeText(r.finalGrade)}
+                                        {isAdmin && (
+                                            <span
+                                                className={styles.score}
+                                                role="cell"
+                                            >
+                                                {aiScoreText(
+                                                    r,
+                                                    assignContext?.myId,
+                                                )}
                                             </span>
-                                            {r.locked && (
-                                                <span
-                                                    className={styles.locked}
-                                                    title="Grades are finalized. Only admins can change this applicant"
-                                                >
-                                                    locked
-                                                </span>
-                                            )}
-                                        </span>
+                                        )}
+                                        {isAdmin && (
+                                            <span
+                                                className={styles.score}
+                                                role="cell"
+                                            >
+                                                {finalGradeText(r.finalGrade)}
+                                                {r.locked && (
+                                                    <span
+                                                        className={
+                                                            styles.referred
+                                                        }
+                                                    >
+                                                        Locked
+                                                    </span>
+                                                )}
+                                            </span>
+                                        )}
                                         <span role="cell">
                                             <span
                                                 className={styles.tag}
@@ -1223,13 +1357,18 @@ export default function Admissions() {
                                                     type="checkbox"
                                                     aria-label={`Select ${r.name}`}
                                                     checked={isSelected}
-                                                    disabled={busy}
-                                                    // onClick sees the Shift key; onChange does not
-                                                    readOnly
-                                                    onClick={(e) =>
+                                                    disabled={
+                                                        busy ||
+                                                        !canAssignApplicant(r)
+                                                    }
+                                                    onChange={(event) =>
                                                         toggleRow(
                                                             r.userId,
-                                                            e.shiftKey,
+                                                            event.nativeEvent instanceof
+                                                                MouseEvent &&
+                                                                event
+                                                                    .nativeEvent
+                                                                    .shiftKey,
                                                         )
                                                     }
                                                     // Stop Shift-click from selecting text
@@ -1249,13 +1388,14 @@ export default function Admissions() {
                                     )
                                 }
                                 return localPreview ? (
-                                    <div
+                                    <Link
                                         key={r.userId}
+                                        href={href}
                                         className={className}
                                         role="row"
                                     >
                                         {content}
-                                    </div>
+                                    </Link>
                                 ) : (
                                     <Link
                                         key={r.userId}
@@ -1269,6 +1409,7 @@ export default function Admissions() {
                             })}
                     </div>
                 </div>
+                {pagination}
             </div>
         </div>
     )

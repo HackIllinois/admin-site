@@ -20,7 +20,10 @@ import {
     TextField,
     Typography,
 } from "@mui/material"
-import { useEffect, useState } from "react"
+import { useLiveRefresh } from "@/util/use-live-refresh"
+import { useEffect, useRef, useState } from "react"
+
+const AUTO_REFRESH_MS = 15_000
 
 type EventAttendancesProps = {
     eventId: string
@@ -103,11 +106,14 @@ export default function EventAttendances({ eventId }: EventAttendancesProps) {
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [searchQuery, setSearchQuery] = useState("")
+    // Bumped on every manual status change so in-flight reloads can't undo it.
+    const statusVersion = useRef(0)
 
     const handleStatusChange = async (
         userId: string,
         newStatus: "PRESENT" | "EXCUSED" | "ABSENT",
     ) => {
+        statusVersion.current++
         try {
             // TODO: Making two API calls opens possibility of partial failure (e.g., one succeeds, other fails),
             // potentially resulting in invalid data states like being both present and excused.
@@ -150,7 +156,8 @@ export default function EventAttendances({ eventId }: EventAttendancesProps) {
                 ])
             }
 
-            // Update local state
+            // Update local state (and discard any reload that started mid-save)
+            statusVersion.current++
             setAttendances((prevAttendances) =>
                 prevAttendances.map((attendance) => {
                     if (attendance.user.userId === userId) {
@@ -167,11 +174,17 @@ export default function EventAttendances({ eventId }: EventAttendancesProps) {
         }
     }
 
-    const handleLoadEventAttendances = async () => {
-        setLoading(true)
+    // Silent reloads (auto-refresh) keep the table on screen, leave the current
+    // rows in place on failure, and throw so auto-refresh can pause.
+    const handleLoadEventAttendances = async (silent = false) => {
+        const versionAtStart = statusVersion.current
+        if (!silent) setLoading(true)
         try {
             // Fetch all staff members
             const allStaff = await getAllStaffUsers()
+            if (silent && allStaff.length === 0) {
+                throw new Error("Staff list unavailable")
+            }
 
             // Filter for active members only
             const activeStaff = allStaff.filter((user) =>
@@ -182,6 +195,9 @@ export default function EventAttendances({ eventId }: EventAttendancesProps) {
             const eventData = await EventService.getEventAttendeesById({
                 path: { id: eventId },
             })
+            if (silent && eventData.error) {
+                throw new Error("Event attendance unavailable")
+            }
 
             const attendeeIds = new Set(eventData.data?.attendees || [])
             const excusedIds = new Set(eventData.data?.excusedAttendees || [])
@@ -207,15 +223,22 @@ export default function EventAttendances({ eventId }: EventAttendancesProps) {
                 a.user.name.localeCompare(b.user.name),
             )
 
+            // Don't overwrite a status change made while this load was running.
+            if (statusVersion.current !== versionAtStart) return
+
             setAttendances(staffWithStatus)
         } catch (err) {
+            if (silent) throw err
             console.error("Failed to load event attendances:", err)
             setError("Failed to load attendance data. Please try again.")
             setAttendances([])
         } finally {
-            setLoading(false)
+            if (!silent) setLoading(false)
         }
     }
+
+    // Staff check in by scanning the event QR, so keep the list live.
+    useLiveRefresh(() => handleLoadEventAttendances(true), AUTO_REFRESH_MS)
 
     const handleCloseError = () => {
         setError(null)

@@ -64,10 +64,10 @@ export type ReferralLinkSummary = {
 // - Links: each link in `allLinks` and in the rows, so a link shows before
 //   its first applicant arrives
 // - Staff: each staff member who referred an applicant in the rows
-// The selected source is always a choice.
+// Selected sources stay available even when the reviewer filter hides their rows.
 export function referralSourceGroups(
     rows: { referral?: ApplicantReferral | null }[],
-    selected: ReferralSourceFilter = "all",
+    selected: ReferralSourceFilter | ReferralSourceFilter[] = [],
     allLinks: ReferralLinkSummary[] = [],
 ): FilterGroup[] {
     const staff = new Map<string, { name: string; count: number }>()
@@ -103,14 +103,17 @@ export function referralSourceGroups(
             })
         }
     }
-    if (selected.startsWith("link:")) {
-        const code = selected.slice("link:".length)
-        if (!links.has(code))
-            links.set(code, { label: code, active: true, count: 0 })
-    }
-    if (selected.startsWith("email:")) {
-        const userId = selected.slice("email:".length)
-        if (!staff.has(userId)) staff.set(userId, { name: userId, count: 0 })
+    for (const source of Array.isArray(selected) ? selected : [selected]) {
+        if (source.startsWith("link:")) {
+            const code = source.slice("link:".length)
+            if (!links.has(code))
+                links.set(code, { label: code, active: true, count: 0 })
+        }
+        if (source.startsWith("email:")) {
+            const userId = source.slice("email:".length)
+            if (!staff.has(userId))
+                staff.set(userId, { name: userId, count: 0 })
+        }
     }
     return [
         {

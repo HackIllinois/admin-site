@@ -52,44 +52,59 @@ export const BOOSTER_FILTERS: {
     { value: "referral", label: "Referral" },
 ]
 
+// Single choices also work for existing callers. An empty list means all.
+type Choices<T> = T | T[]
+
+function choices<T>(values: Choices<T> | null | undefined): T[] {
+    if (values == null) return []
+    return Array.isArray(values) ? values : [values]
+}
+
 export type ListFilters = {
     query: string
-    reviewer: ReviewerFilter
-    tag: TagFilter
-    school?: string | null
+    reviewer: Choices<ReviewerFilter>
+    tag: Choices<TagFilter>
+    school?: Choices<string> | null
     boosters?: BoosterFilter[]
-    referralSource?: ReferralSourceFilter
-    track?: TrackFilter
-    interest?: InterestFilter
+    referralSource?: Choices<ReferralSourceFilter>
+    track?: Choices<TrackFilter>
+    interest?: Choices<InterestFilter>
 }
 
 export type ListStats = {
     total: number
     aiGraded: number
     checked: number
-    edited: number
 }
 
 export type TagCounts = Record<TagFilter, number>
 
+// The API includes decisionLock while mail is in flight and after it was sent.
+export function canAssignApplicant(row: ApplicantListRow) {
+    return !("decisionLock" in row && row.decisionLock)
+}
+
 export function computeStats(rows: ApplicantListRow[]): ListStats {
     return {
         total: rows.length,
-        aiGraded: rows.filter((r) => r.aiScore !== null).length,
+        aiGraded: rows.filter((r) => r.aiGraded ?? r.aiScore != null).length,
         // Rubric reviews have no single score, so check either kind
         checked: rows.filter((r) => r.reviewers.some((v) => isScoredReview(v)))
             .length,
-        edited: rows.filter((r) => r.edited).length,
     }
 }
 
 export function matchesReviewer(
     row: Applicant,
-    reviewer: ReviewerFilter,
+    reviewer: Choices<ReviewerFilter>,
 ): boolean {
-    if (reviewer === "all") return true
-    if (reviewer === "none") return row.reviewers.length === 0
-    return row.reviewers.some((v) => v.reviewerId === reviewer)
+    const selected = choices(reviewer)
+    return (
+        selected.length === 0 ||
+        selected.includes("all") ||
+        (selected.includes("none") && row.reviewers.length === 0) ||
+        row.reviewers.some((v) => selected.includes(v.reviewerId))
+    )
 }
 
 function matchesBooster(
@@ -138,7 +153,7 @@ export type InterestCounts = Record<InterestFilter, number>
 // filter. Software and Hardware both include applicants who chose both.
 export function interestCounts(
     rows: ApplicantListRow[],
-    reviewer: ReviewerFilter,
+    reviewer: Choices<ReviewerFilter>,
 ): InterestCounts {
     const byReviewer = rows.filter((r) => matchesReviewer(r, reviewer))
     const counts = {} as InterestCounts
@@ -161,7 +176,7 @@ export type TrackCounts = Record<TrackFilter, number>
 // Counts per track for the rows that pass the reviewer filter
 export function trackCounts(
     rows: ApplicantListRow[],
-    reviewer: ReviewerFilter,
+    reviewer: Choices<ReviewerFilter>,
 ): TrackCounts {
     const byReviewer = rows.filter((r) => matchesReviewer(r, reviewer))
     const counts = {
@@ -199,29 +214,70 @@ function queryRank(row: Applicant, q: string): number | null {
 export function filterApplicants<T extends ApplicantListRow>(
     rows: T[],
     filters: ListFilters,
+    gradeSort: "ascending" | "descending" | "none" = "none",
 ): T[] {
     const q = normalizeQuery(filters.query)
+    const tags = choices(filters.tag)
+    const schools = new Set(
+        choices(filters.school)
+            .map((s) => s.trim().toLowerCase())
+            .filter(Boolean),
+    )
+    const sources = choices(filters.referralSource)
+    const tracks = choices(filters.track)
+    const interests = choices(filters.interest)
     const ranked: { row: T; rank: number; index: number }[] = []
     rows.forEach((r, index) => {
         if (!matchesReviewer(r, filters.reviewer)) return
-        if (filters.tag !== "all" && r.tag !== filters.tag) return
-        if (
-            filters.school &&
-            (r.school ?? "").trim().toLowerCase() !==
-                filters.school.trim().toLowerCase()
-        )
+        if (tags.length && !tags.includes("all") && !tags.includes(r.tag))
+            return
+        if (schools.size && !schools.has((r.school ?? "").trim().toLowerCase()))
             return
         if (!matchesBooster(r, filters.boosters ?? [])) return
-        if (!matchesReferralSource(r.referral, filters.referralSource ?? "all"))
+        if (
+            sources.length &&
+            !sources.some((source) => matchesReferralSource(r.referral, source))
+        )
             return
-        if (!matchesTrack(r, filters.track ?? "all")) return
-        if (!matchesInterest(r.interest, filters.interest ?? "all")) return
+        if (tracks.length && !tracks.some((track) => matchesTrack(r, track)))
+            return
+        if (
+            interests.length &&
+            !interests.some((interest) => matchesInterest(r.interest, interest))
+        )
+            return
         const rank = q ? queryRank(r, q) : 0
         if (rank === null) return
         ranked.push({ row: r, rank, index })
     })
-    ranked.sort((a, b) => a.rank - b.rank || a.index - b.index)
+    ranked.sort((a, b) => {
+        if (gradeSort !== "none") {
+            const left = a.row.finalGrade
+            const right = b.row.finalGrade
+            if (left == null && right != null) return 1
+            if (right == null && left != null) return -1
+            if (left != null && right != null && left !== right)
+                return gradeSort === "ascending" ? left - right : right - left
+        }
+        return a.rank - b.rank || a.index - b.index
+    })
     return ranked.map((x) => x.row)
+}
+
+const PAGE_SIZE = 50
+
+// Page numbers and the first displayed row start at one. Assigning a reviewer
+// can remove rows from the current filter, including the entire last page.
+export function applicantPage<T>(matches: readonly T[], requested: number) {
+    const totalPages = Math.max(1, Math.ceil(matches.length / PAGE_SIZE))
+    const page = Math.min(totalPages, Math.max(1, requested))
+    const start = (page - 1) * PAGE_SIZE
+    return {
+        rows: matches.slice(start, start + PAGE_SIZE),
+        page,
+        totalPages,
+        first: matches.length ? start + 1 : 0,
+    }
 }
 
 export function schoolOptions(
@@ -272,7 +328,7 @@ export function highlightParts(
 // Counts per tag for the rows that pass the reviewer filter
 export function tagCounts(
     rows: Applicant[],
-    reviewer: ReviewerFilter,
+    reviewer: Choices<ReviewerFilter>,
 ): TagCounts {
     const byReviewer = rows.filter((r) => matchesReviewer(r, reviewer))
     const counts = { all: byReviewer.length } as TagCounts
@@ -303,7 +359,23 @@ export function reviewerNames(row: Applicant): string {
     return row.reviewers.map((v) => v.name ?? v.reviewerId).join(", ")
 }
 
-export function aiScoreText(row: Applicant): string {
-    if (row.aiScore !== null) return String(row.aiScore)
-    return row.aiGradeFailed ? "AI failed" : "—"
+export function aiScoreText(
+    row: Applicant,
+    adminId: string | undefined,
+): string {
+    if (!adminId || row.aiScore == null) return ""
+    const ownReview = row.reviewers.find((r) => r.reviewerId === adminId)
+    return isScoredReview(ownReview) ? String(row.aiScore) : ""
+}
+
+// True when the signed-in reviewer has scored this application, on either
+// scale. Another reviewer's score does not count.
+export function gradedBy(
+    reviewers: Applicant["reviewers"] | undefined,
+    myId: string | null,
+): boolean {
+    if (!myId) return false
+    return (reviewers ?? []).some(
+        (v) => v.reviewerId === myId && isScoredReview(v),
+    )
 }
