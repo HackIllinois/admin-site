@@ -497,12 +497,12 @@ test("assignment skips both sent and pending decision emails", () => {
     const sent = {
         ...open,
         userId: "sent",
-        decisionLock: { state: "sent" as const, version: 1 },
+        decisionLock: { state: "sent" as const, tagFinal: true },
     }
     const pending = {
         ...open,
         userId: "sending",
-        decisionLock: { state: "sending" as const, version: 0 },
+        decisionLock: { state: "sending" as const, tagFinal: true },
     }
     assert.deepEqual(
         [open, sent, pending].filter(canAssignApplicant).map((r) => r.userId),

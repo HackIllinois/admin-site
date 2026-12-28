@@ -6,7 +6,6 @@ import {
     parseReimbursement,
     shouldSendDecision,
     suggestedReimbursement,
-    tagRequest,
 } from "@/util/review-decision"
 import {
     hasFourPlusHackathons,
@@ -18,6 +17,7 @@ import {
 } from "@/util/review-rubric"
 import { mergeReviewComment, parseReviewComment } from "@/util/review-comment"
 import { assignableReviewers, reviewerRows } from "@/util/review-reviewers"
+import { canSetTag, isTagLocked, lockReason } from "@/util/admissions/tag-rules"
 import { hasAdminAccess } from "@/util/staff-access"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -31,12 +31,10 @@ import {
     removeReviewer,
     submitRubric,
     submitTag,
-    submitCorrection,
     type ReviewData,
 } from "./api"
 import { gradedBy } from "@/util/admissions-list"
 import { localPreviewEnabled } from "@/util/local-preview"
-import { CorrectionNotice } from "./correction/CorrectionNotice"
 import { DecisionCard } from "./DecisionCard"
 import { ScoreCard } from "./ScoreCard"
 import { TagPill, TrackPill } from "./TagPill"
@@ -60,8 +58,6 @@ export function ReviewPage() {
     const [boosters, setBoosters] = useState<BoosterChecks>(NO_BOOSTERS)
     const [tag, setTag] = useState<ApplicantTag>("IN_REVIEW")
     const [reimbursement, setReimbursement] = useState("")
-    const [reason, setReason] = useState<string | null>(null)
-    const [corrected, setCorrected] = useState(false)
     const [reviewChanged, setReviewChanged] = useState(false)
     const [notes, setNotes] = useState("")
     const [saving, setSaving] = useState(false)
@@ -76,8 +72,6 @@ export function ReviewPage() {
         setData(d)
         setSaving(false)
         setTag(d.tag)
-        setReason(null)
-        setCorrected(false)
         setReviewChanged(false)
         setReimbursement(d.reimbursement?.toString() ?? "")
         // Earlier notes load into the box, so saving edits them, not erases them.
@@ -233,13 +227,20 @@ export function ReviewPage() {
     const onSave = async () => {
         if (!data || saving || busy || localPreviewEnabled()) return
         const admin = hasAdminAccess(data.myRoles)
-        if (data.lock && (!admin || data.lock.state !== "sent" || !reason))
-            return
+        if (data.lock && data.lock.state !== "sent") return
         const decisionChanged =
-            admin &&
-            shouldSendDecision(data.tag, tag, reimbursement, data.reimbursement)
+            !isTagLocked(data.lock, admin) &&
+            canSetTag(admin, data.tag, tag) &&
+            (admin
+                ? shouldSendDecision(
+                      data.tag,
+                      tag,
+                      reimbursement,
+                      data.reimbursement,
+                  )
+                : tag !== data.tag)
         if (data.lock && !decisionChanged && !reviewChanged) {
-            setSaveError("Change the decision or your review before saving.")
+            setSaveError("There are no changes to save.")
             return
         }
         let amount = 0
@@ -282,20 +283,6 @@ export function ReviewPage() {
         setSaving(true)
         setSaveError(null)
         try {
-            if (data.lock?.state === "sent" && reason) {
-                await submitCorrection(data.id, {
-                    version: data.lock.version,
-                    reason,
-                    ...(decisionChanged && {
-                        decision: tagRequest(tag, amount),
-                    }),
-                    ...(review && { review }),
-                })
-                setReason(null)
-                applyData(await loadReview(data.id))
-                setCorrected(true)
-                return
-            }
             if (review) await submitRubric(data.id, review)
             if (decisionChanged) await submitTag(data.id, tag, amount)
             router.push("/admissions/review")
@@ -339,7 +326,15 @@ export function ReviewPage() {
     const assigned = new Set(reviewers.map((r) => r.reviewerId))
     const isAdmin = hasAdminAccess(data.myRoles)
     const showAi = isAdmin && isScoredReview(myReview)
-    const readOnly = localPreviewEnabled() || Boolean(data.lock && !reason)
+    const preview = localPreviewEnabled()
+    const tagLocked = preview || isTagLocked(data.lock, isAdmin)
+    const gradesLocked = preview || data.lock !== undefined
+    // Notes are saved with the reviewer's grades, so they need a scored rubric once those lock.
+    const notesLocked =
+        preview ||
+        (data.lock !== undefined &&
+            (data.lock.state !== "sent" ||
+                readRubric(myReview).technical === null))
     const addable = isAdmin
         ? assignableReviewers(data.staff, assigned, data.myId)
         : []
@@ -523,6 +518,7 @@ export function ReviewPage() {
                 <aside className={styles.side}>
                     <DecisionCard
                         tag={tag}
+                        savedTag={data.tag}
                         reimbursement={reimbursement}
                         reimbursementCap={data.reimbursementCap}
                         requestedTravel={
@@ -569,8 +565,10 @@ export function ReviewPage() {
                         onRemoveReviewer={(rid) =>
                             changeReviewer(() => removeReviewer(data.id, rid))
                         }
-                        readOnly={readOnly}
-                        onCancel={reason ? () => applyData(data) : undefined}
+                        emailed={data.lock !== undefined}
+                        tagLocked={tagLocked}
+                        gradesLocked={gradesLocked}
+                        notesLocked={notesLocked}
                         onNotes={(value) => {
                             setReviewChanged(true)
                             setNotes(value)
@@ -578,18 +576,13 @@ export function ReviewPage() {
                         onSave={onSave}
                     >
                         {data.lock && (
-                            <CorrectionNotice
-                                key={data.id}
-                                lock={data.lock}
-                                admin={isAdmin}
-                                activeReason={reason}
-                                saved={corrected}
-                                onEdit={(value) => {
-                                    setReason(value)
-                                    setCorrected(false)
-                                    setSaveError(null)
-                                }}
-                            />
+                            <p
+                                id="lock-note"
+                                className={styles.lockNote}
+                                role="status"
+                            >
+                                {lockReason(data.lock, isAdmin)}
+                            </p>
                         )}
                         <ScoreCard
                             aiScore={showAi ? data.details.aiScore : null}
@@ -605,7 +598,7 @@ export function ReviewPage() {
                                 data.details.referral,
                             )}
                             legacyScore={myLegacyScore}
-                            disabled={saving || readOnly}
+                            disabled={saving || gradesLocked}
                             onTechnical={(value) => {
                                 setReviewChanged(true)
                                 setTechnical(value)
