@@ -229,7 +229,7 @@ export function ReviewPage() {
         const admin = hasAdminAccess(data.myRoles)
         if (data.lock && data.lock.state !== "sent") return
         const decisionChanged =
-            !isTagLocked(data.lock) &&
+            !isTagLocked(data.lock, admin) &&
             canSetTag(admin, data.tag, tag) &&
             (admin
                 ? shouldSendDecision(
@@ -327,7 +327,7 @@ export function ReviewPage() {
     const isAdmin = hasAdminAccess(data.myRoles)
     const showAi = isAdmin && isScoredReview(myReview)
     const preview = localPreviewEnabled()
-    const tagLocked = preview || isTagLocked(data.lock)
+    const tagLocked = preview || isTagLocked(data.lock, isAdmin)
     const gradesLocked = preview || data.lock !== undefined
     // Notes are saved with the reviewer's grades, so they need a scored rubric once those lock.
     const notesLocked =

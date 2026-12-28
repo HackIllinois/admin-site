@@ -32,11 +32,13 @@ test("admins can choose any tag", () => {
             assert.equal(canSetTag(true, from, to), true)
 })
 
-test("the tag locks on a final, in-progress or unknown decision, not on a waitlist email", () => {
-    assert.equal(isTagLocked(undefined), false)
-    assert.equal(isTagLocked(sent(false)), false)
-    for (const lock of [sent(true), sending, unknown])
-        assert.equal(isTagLocked(lock), true)
+test("only admins can retag after a waitlist email, even after a reset to In review", () => {
+    for (const admin of [false, true]) {
+        assert.equal(isTagLocked(undefined, admin), false)
+        assert.equal(isTagLocked(sent(false), admin), !admin)
+        for (const lock of [sent(true), sending, unknown])
+            assert.equal(isTagLocked(lock, admin), true)
+    }
 })
 
 test("the lock reason says what is final and who can still change the tag", () => {

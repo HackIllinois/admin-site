@@ -17,9 +17,15 @@ export function canSetTag(
     )
 }
 
-// Any lock makes the grades final. After only a waitlist email the tag stays open.
-export function isTagLocked(lock: DecisionLock | undefined): boolean {
-    return lock !== undefined && (lock.state !== "sent" || lock.tagFinal)
+// Only admins may move an applicant off an emailed waitlist.
+export function isTagLocked(
+    lock: DecisionLock | undefined,
+    isAdmin: boolean,
+): boolean {
+    return (
+        lock !== undefined &&
+        (!isAdmin || lock.state !== "sent" || lock.tagFinal)
+    )
 }
 
 export function lockReason(lock: DecisionLock, isAdmin: boolean): string {
