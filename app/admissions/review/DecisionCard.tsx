@@ -23,7 +23,7 @@ type Props = {
     myId: string
     notes: string
     // The page shows the lock reason instead of the tag note
-    emailed: boolean
+    showLockNote: boolean
     // Grades, tag and notes lock separately once a decision email goes out
     tagLocked: boolean
     gradesLocked: boolean
@@ -90,7 +90,7 @@ function TagPicker(props: Props) {
             className={styles.tagPicker}
         >
             <h2 className={styles.cardTitle}>TAG</h2>
-            {!props.emailed && (
+            {!props.showLockNote && (
                 <p id="tag-note" className={styles.tagNote}>
                     {TAG_NOTE}
                 </p>
@@ -98,7 +98,7 @@ function TagPicker(props: Props) {
             <div
                 role="radiogroup"
                 aria-label="Tag"
-                aria-describedby={props.emailed ? "lock-note" : "tag-note"}
+                aria-describedby={props.showLockNote ? "lock-note" : "tag-note"}
                 className={styles.stack}
             >
                 {APPLICANT_TAGS.map((t) => {

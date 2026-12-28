@@ -379,6 +379,10 @@
 
 .table {
     min-width: 1080px;
+
+    &:has(.selectable) {
+        min-width: 1118px;
+    }
 }
 
 .gridRow {
@@ -391,11 +395,32 @@
     align-items: center;
 }
 
-// Admins get a leading checkbox column for bulk assignment
+// Fit the checkbox, AI score and final grade in the full-width admin table.
 .selectable {
     grid-template-columns:
-        20px minmax(210px, 2fr) minmax(150px, 1.5fr) minmax(110px, 1fr) 120px
-        70px 150px 230px;
+        20px minmax(180px, 2fr) minmax(112px, 1.5fr) minmax(85px, 1fr) 95px
+        55px 100px 143px 224px;
+    gap: 8px;
+}
+
+.gradeSort {
+    padding: 0;
+    border: none;
+    color: $accent-hover;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+        @include focus-ring;
+    }
+}
+
+.amountInput {
+    width: 90px;
+    border: none;
+    background: transparent;
+    font: inherit;
 }
 
 .checkCell {

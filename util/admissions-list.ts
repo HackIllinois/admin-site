@@ -214,6 +214,7 @@ function queryRank(row: Applicant, q: string): number | null {
 export function filterApplicants<T extends ApplicantListRow>(
     rows: T[],
     filters: ListFilters,
+    gradeSort: "ascending" | "descending" | "none" = "none",
 ): T[] {
     const q = normalizeQuery(filters.query)
     const tags = choices(filters.tag)
@@ -249,7 +250,17 @@ export function filterApplicants<T extends ApplicantListRow>(
         if (rank === null) return
         ranked.push({ row: r, rank, index })
     })
-    ranked.sort((a, b) => a.rank - b.rank || a.index - b.index)
+    ranked.sort((a, b) => {
+        if (gradeSort !== "none") {
+            const left = a.row.finalGrade
+            const right = b.row.finalGrade
+            if (left == null && right != null) return 1
+            if (right == null && left != null) return -1
+            if (left != null && right != null && left !== right)
+                return gradeSort === "ascending" ? left - right : right - left
+        }
+        return a.rank - b.rank || a.index - b.index
+    })
     return ranked.map((x) => x.row)
 }
 

@@ -21,6 +21,10 @@ export type AdmissionDecisionUpdate = {
 export type AiGradeRequest = {
     limit?: number;
     dryRun?: boolean;
+    /**
+     * Only grade these applicants. Leave out to grade any submitted application
+     */
+    userIds?: Array<UserId>;
 };
 
 export type AiGradeResponse = {
@@ -84,6 +88,18 @@ export type Applicant = {
      * AI grading failed and the application has no AI score
      */
     aiGradeFailed: boolean;
+    /**
+     * Technical + passion (no boosters) normalized per reviewer and rescaled to 1-5. Null before finalization or when the AI score is hidden.
+     */
+    normalizedHumanScore: number | null;
+    /**
+     * 0.3 * aiScore + 0.7 * normalizedHumanScore, rounded to 2 decimals. Null before finalization or when the AI score is hidden.
+     */
+    finalGrade: number | null;
+    /**
+     * Grades were finalized: only admins can edit. Decision email restrictions still apply to admins.
+     */
+    locked: boolean;
     tag: ApplicantTag;
     /**
      * Admin only. Published Travel cap from residence, or null if the location needs review.
@@ -179,6 +195,51 @@ export type ApplicantsReviewerAssignResponse = {
     notFound: Array<UserId>;
 };
 
+export type ApplicantsTagUpdateRequest = {
+    tag: ApplicantTag;
+    /**
+     * Required (greater than 0) for ADMITTED_REIMBURSED, ignored for other tags
+     */
+    reimbursementValue?: number;
+    /**
+     * The applicants to tag (duplicates count once)
+     */
+    userIds: Array<UserId>;
+};
+
+export type ApplicantsTagUpdateResponse = {
+    /**
+     * Applicants whose tag is now the requested tag
+     */
+    updated: Array<UserId>;
+    /**
+     * User IDs with no submitted application
+     */
+    notFound: Array<UserId>;
+    /**
+     * Tags made final by a sent or in-progress decision email
+     */
+    locked: Array<UserId>;
+    /**
+     * Applicants with an unknown or insufficient Travel cap
+     */
+    invalidReimbursement: Array<UserId>;
+};
+
+export type ApplicantsUnlockRequest = {
+    /**
+     * The applications to unlock
+     */
+    userIds: Array<UserId>;
+};
+
+export type ApplicantsUnlockResponse = {
+    /**
+     * Applications that were locked and now are not
+     */
+    unlocked: Array<UserId>;
+};
+
 export type ApplicationReview = {
     /**
      * Legacy single score from before the rubric, null for rubric reviews
@@ -208,6 +269,18 @@ export type ApplicationReviewDetails = {
     finalScore: number | null;
     finalScoreSetBy: string | null;
     finalScoreSetAt: number | null;
+    /**
+     * Technical + passion (no boosters) normalized per reviewer and rescaled to 1-5. Null before finalization or when the AI score is hidden.
+     */
+    normalizedHumanScore: number | null;
+    /**
+     * 0.3 * aiScore + 0.7 * normalizedHumanScore, rounded to 2 decimals. Null before finalization or when the AI score is hidden.
+     */
+    finalGrade: number | null;
+    /**
+     * Grades were finalized: only admins can edit. Decision email restrictions still apply to admins.
+     */
+    locked: boolean;
 };
 
 export type ApplicationReviewRequest = {
@@ -468,6 +541,25 @@ export type ChallengeLeaderboard = {
  * The number of entries to return. Must be [1, 25], inclusive.
  */
 export type ChallengeLeaderboardQueryLimit = number;
+
+export type ChallengeRemindersRequest = {
+    enabled: boolean;
+};
+
+export type ChallengeRemindersStatus = {
+    /**
+     * Admin switch, off by default. Only production sends.
+     */
+    enabled: boolean;
+    /**
+     * Start of the current or next send, or null if none are left
+     */
+    nextSendAt: string | null;
+    /**
+     * Eligible, unclaimed addresses as of now or the next window opening
+     */
+    waiting: number;
+};
 
 /**
  * Saloon Mercenary tier: 1, 2 or 3
@@ -817,6 +909,17 @@ export type EventStatistic = {
 
 export type Events = {
     events: Array<Event>;
+};
+
+export type FinalizeGradesResponse = {
+    /**
+     * Graded applications that got a final grade and are now locked
+     */
+    finalized: Array<UserId>;
+    /**
+     * Graded applications with no AI score yet: they get no final grade and stay unlocked
+     */
+    missingAiScore: Array<UserId>;
 };
 
 export type FlagCreateRequest = {
@@ -1746,6 +1849,38 @@ export type PutAdmissionApplicantsReviewersResponses = {
 
 export type PutAdmissionApplicantsReviewersResponse = PutAdmissionApplicantsReviewersResponses[keyof PutAdmissionApplicantsReviewersResponses];
 
+export type PutAdmissionApplicantsTagData = {
+    body?: ApplicantsTagUpdateRequest;
+    path?: never;
+    query?: never;
+    url: '/admission/applicants/tag/';
+};
+
+export type PutAdmissionApplicantsTagResponses = {
+    /**
+     * Tagged, missing, email-locked and invalid reimbursement applicants
+     */
+    200: ApplicantsTagUpdateResponse;
+};
+
+export type PutAdmissionApplicantsTagResponse = PutAdmissionApplicantsTagResponses[keyof PutAdmissionApplicantsTagResponses];
+
+export type PostAdmissionApplicantsUnlockData = {
+    body?: ApplicantsUnlockRequest;
+    path?: never;
+    query?: never;
+    url: '/admission/applicants/unlock/';
+};
+
+export type PostAdmissionApplicantsUnlockResponses = {
+    /**
+     * The applications that were locked and now are not
+     */
+    200: ApplicantsUnlockResponse;
+};
+
+export type PostAdmissionApplicantsUnlockResponse = PostAdmissionApplicantsUnlockResponses[keyof PostAdmissionApplicantsUnlockResponses];
+
 export type PutAdmissionApplicantsByIdTagData = {
     body?: ApplicantTagUpdateRequest;
     path: {
@@ -1769,6 +1904,9 @@ export type PutAdmissionApplicantsByIdTagErrors = {
     403: {
         error: 'TagAdminOnly';
         message: 'Staff can only move an applicant from In review to Waitlisted. Ask an admin for any other tag change.';
+    } | {
+        error: 'ApplicationLocked';
+        message: 'Grades for this application are finalized, so only admins can change its reviews or tag';
     };
     /**
      * Couldn't find the application
@@ -1859,6 +1997,22 @@ export type PostAdmissionDecisionEmailPreviewResponses = {
 };
 
 export type PostAdmissionDecisionEmailPreviewResponse = PostAdmissionDecisionEmailPreviewResponses[keyof PostAdmissionDecisionEmailPreviewResponses];
+
+export type PostAdmissionFinalizeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/admission/finalize/';
+};
+
+export type PostAdmissionFinalizeResponses = {
+    /**
+     * The finalized applications and the graded ones still missing an AI score
+     */
+    200: FinalizeGradesResponse;
+};
+
+export type PostAdmissionFinalizeResponse = PostAdmissionFinalizeResponses[keyof PostAdmissionFinalizeResponses];
 
 export type GetAdmissionNotsentData = {
     body?: never;
@@ -1960,6 +2114,13 @@ export type PutAdmissionReviewByIdData = {
 };
 
 export type PutAdmissionReviewByIdErrors = {
+    /**
+     * The application is locked and the caller is not an admin
+     */
+    403: {
+        error: 'ApplicationLocked';
+        message: 'Grades for this application are finalized, so only admins can change its reviews or tag';
+    };
     /**
      * Couldn't find the application
      */
@@ -5503,6 +5664,38 @@ export type GetRegistrationChallengeLeaderboardResponses = {
 };
 
 export type GetRegistrationChallengeLeaderboardResponse = GetRegistrationChallengeLeaderboardResponses[keyof GetRegistrationChallengeLeaderboardResponses];
+
+export type GetRegistrationChallengeRemindersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/registration/challenge/reminders/';
+};
+
+export type GetRegistrationChallengeRemindersResponses = {
+    /**
+     * The reminder status
+     */
+    200: ChallengeRemindersStatus;
+};
+
+export type GetRegistrationChallengeRemindersResponse = GetRegistrationChallengeRemindersResponses[keyof GetRegistrationChallengeRemindersResponses];
+
+export type PutRegistrationChallengeRemindersData = {
+    body?: ChallengeRemindersRequest;
+    path?: never;
+    query?: never;
+    url: '/registration/challenge/reminders/';
+};
+
+export type PutRegistrationChallengeRemindersResponses = {
+    /**
+     * The new reminder status
+     */
+    200: ChallengeRemindersStatus;
+};
+
+export type PutRegistrationChallengeRemindersResponse = PutRegistrationChallengeRemindersResponses[keyof PutRegistrationChallengeRemindersResponses];
 
 export type GetRegistrationChallengeWorldData = {
     body?: never;

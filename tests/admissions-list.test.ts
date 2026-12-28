@@ -47,12 +47,32 @@ function row(over: Partial<ApplicantListRow>): ApplicantListRow {
             link: null,
         },
         aiGradeFailed: false,
+        normalizedHumanScore: null,
+        finalGrade: null,
+        locked: false,
         finalScore: null,
         edited: false,
         tag: "IN_REVIEW",
         ...over,
     }
 }
+
+test("grade sorting ranks all matches before paging and keeps missing grades last", () => {
+    const applicants = [
+        row({}),
+        ...Array.from({ length: 51 }, (_, i) =>
+            row({ finalGrade: 1 + i / 20 }),
+        ),
+        row({ tag: "REJECTED", finalGrade: 5 }),
+    ]
+    const filters = { query: "", reviewer: "all", tag: "IN_REVIEW" } as const
+    const descending = filterApplicants(applicants, filters, "descending")
+    assert.equal(applicantPage(descending, 1).rows[0].finalGrade, 3.5)
+    assert.equal(applicantPage(descending, 2).rows[1].finalGrade, null)
+    const ascending = filterApplicants(applicants, filters, "ascending")
+    assert.equal(ascending[0].finalGrade, 1)
+    assert.equal(ascending.at(-1)?.finalGrade, null)
+})
 
 const rows: Applicant[] = [
     row({

@@ -19,6 +19,7 @@ import { mergeReviewComment, parseReviewComment } from "@/util/review-comment"
 import { assignableReviewers, reviewerRows } from "@/util/review-reviewers"
 import { canSetTag, isTagLocked, lockReason } from "@/util/admissions/tag-rules"
 import { hasAdminAccess } from "@/util/staff-access"
+import { finalGradeText } from "@/util/finalize-grades"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useCallback, useEffect, useState } from "react"
@@ -234,6 +235,7 @@ export function ReviewPage() {
     const onSave = async () => {
         if (!data || saving || busy || localPreviewEnabled()) return
         const admin = hasAdminAccess(data.myRoles)
+        if (data.details.locked && !admin) return
         if (data.lock && data.lock.state !== "sent") return
         const decisionChanged =
             !isTagLocked(data.lock, admin) &&
@@ -334,12 +336,14 @@ export function ReviewPage() {
     const isAdmin = hasAdminAccess(data.myRoles)
     const showAi = isAdmin && isScoredReview(myReview)
     const preview = localPreviewEnabled()
-    const tagLocked = preview || isTagLocked(data.lock, isAdmin)
+    const finalizedForStaff = data.details.locked && !isAdmin
+    const readOnly = preview || finalizedForStaff
+    const tagLocked = readOnly || isTagLocked(data.lock, isAdmin)
     const canEditTag = !tagLocked && (isAdmin || data.tag === "IN_REVIEW")
-    const gradesLocked = preview || data.lock !== undefined
+    const gradesLocked = readOnly || data.lock !== undefined
     // Notes are saved with the reviewer's grades, so they need a scored rubric once those lock.
     const notesLocked =
-        preview ||
+        readOnly ||
         (data.lock !== undefined &&
             (data.lock.state !== "sent" ||
                 readRubric(myReview).technical === null))
@@ -416,6 +420,23 @@ export function ReviewPage() {
                                 <div>
                                     <dt>Rubric average</dt>
                                     <dd>{formatHumanTotal(data.humanTotal)}</dd>
+                                </div>
+                            )}
+                            {isAdmin && (
+                                <div>
+                                    <dt title="30% AI and 70% normalized technical and passion scores, excluding boosters">
+                                        Final grade
+                                    </dt>
+                                    <dd>
+                                        {finalGradeText(
+                                            data.details.finalGrade,
+                                        )}
+                                        {data.details.locked && (
+                                            <span className={styles.lockedPill}>
+                                                Locked
+                                            </span>
+                                        )}
+                                    </dd>
                                 </div>
                             )}
                             <div>
@@ -586,7 +607,9 @@ export function ReviewPage() {
                         onRemoveReviewer={(rid) =>
                             changeReviewer(() => removeReviewer(data.id, rid))
                         }
-                        emailed={data.lock !== undefined}
+                        showLockNote={
+                            data.lock !== undefined || finalizedForStaff
+                        }
                         tagLocked={tagLocked}
                         gradesLocked={gradesLocked}
                         notesLocked={notesLocked}
@@ -596,14 +619,24 @@ export function ReviewPage() {
                         }}
                         onSave={onSave}
                     >
-                        {data.lock && (
+                        {finalizedForStaff ? (
                             <p
                                 id="lock-note"
                                 className={styles.lockNote}
                                 role="status"
                             >
-                                {lockReason(data.lock, isAdmin)}
+                                Grades are finalized. This review is read-only.
                             </p>
+                        ) : (
+                            data.lock && (
+                                <p
+                                    id="lock-note"
+                                    className={styles.lockNote}
+                                    role="status"
+                                >
+                                    {lockReason(data.lock, isAdmin)}
+                                </p>
+                            )
                         )}
                         <ScoreCard
                             aiScore={showAi ? data.details.aiScore : null}

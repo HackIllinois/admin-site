@@ -80,7 +80,12 @@ function previewBoosterFlags(index: number): ReviewBoosters {
 // Sample rows before withRubric fills in each review's scores and the average
 type PreviewRow = Omit<
     ApplicantListRow,
-    "reviewers" | "humanTotal" | "referral"
+    | "reviewers"
+    | "humanTotal"
+    | "referral"
+    | "normalizedHumanScore"
+    | "finalGrade"
+    | "locked"
 > & {
     reviewers: {
         reviewerId: string
@@ -233,6 +238,9 @@ function withRubric(row: PreviewRow, index: number): ApplicantListRow {
     const totals = reviewers
         .map((review) => review.total)
         .filter((total): total is number => typeof total === "number")
+    // Some graded sample rows show a finalized, locked grade
+    const finalized = totals.length > 0 && index % 3 === 0
+    const normalizedHumanScore = finalized ? 1 + ((index * 3) % 9) / 2 : null
     return {
         ...row,
         reviewers,
@@ -240,6 +248,15 @@ function withRubric(row: PreviewRow, index: number): ApplicantListRow {
         humanTotal: totals.length
             ? totals.reduce((sum, total) => sum + total, 0) / totals.length
             : null,
+        normalizedHumanScore,
+        finalGrade:
+            normalizedHumanScore === null
+                ? null
+                : Math.round(
+                      (0.3 * (1 + (index % 5)) + 0.7 * normalizedHumanScore) *
+                          100,
+                  ) / 100,
+        locked: finalized,
     }
 }
 
@@ -284,6 +301,9 @@ export type PreviewReview = {
         aiScore: number | null
         aiReasons: string[]
         aiGradedAt: number | null
+        normalizedHumanScore: number | null
+        finalGrade: number | null
+        locked: boolean
         finalScore: number | null
         finalScoreSetBy: string | null
         finalScoreSetAt: number | null
@@ -339,6 +359,9 @@ export function previewReview(id: string): PreviewReview | null {
             aiScore: row.aiScore,
             aiReasons: row.aiScore === null ? [] : ["Clear project writeup"],
             aiGradedAt: row.aiScore === null ? null : 1_735_689_600_000,
+            normalizedHumanScore: row.normalizedHumanScore,
+            finalGrade: row.finalGrade,
+            locked: row.locked,
             finalScore: row.finalScore,
             finalScoreSetBy: null,
             finalScoreSetAt: null,
