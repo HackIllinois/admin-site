@@ -35,7 +35,7 @@ import {
 } from "./api"
 import { gradedBy } from "@/util/admissions-list"
 import { localPreviewEnabled } from "@/util/local-preview"
-import { DecisionCard } from "./DecisionCard"
+import { DecisionCard, TAG_PICKER_ID } from "./DecisionCard"
 import { ScoreCard } from "./ScoreCard"
 import { TagPill, TrackPill } from "./TagPill"
 import { applicantInterest, interestLabel } from "@/util/applicant-interest"
@@ -43,6 +43,13 @@ import { externalUrl } from "@/util/external-url"
 import { autoReferralReason, referralLines } from "@/util/referral"
 import { applicationQuestions } from "@/util/admissions/questions"
 import styles from "./style.module.scss"
+
+// The tag choices can sit below the fold, or inside the scrolling review column
+function showTagPicker() {
+    const picker = document.getElementById(TAG_PICKER_ID)
+    picker?.scrollIntoView({ block: "center" })
+    picker?.focus({ preventScroll: true })
+}
 
 export function ReviewPage() {
     const router = useRouter()
@@ -328,6 +335,7 @@ export function ReviewPage() {
     const showAi = isAdmin && isScoredReview(myReview)
     const preview = localPreviewEnabled()
     const tagLocked = preview || isTagLocked(data.lock, isAdmin)
+    const canEditTag = !tagLocked && (isAdmin || data.tag === "IN_REVIEW")
     const gradesLocked = preview || data.lock !== undefined
     // Notes are saved with the reviewer's grades, so they need a scored rubric once those lock.
     const notesLocked =
@@ -363,18 +371,31 @@ export function ReviewPage() {
                                 <h1>{fullName || "Unnamed applicant"}</h1>
                                 <div>{reg.email}</div>
                             </div>
-                            <TagPill tag={data.tag} dot />
-                            {gradedBy(data.reviewers, data.myId) ? (
-                                <span
-                                    className={styles.graded}
-                                    title="You have scored this application"
-                                >
-                                    Graded by you
+                            <div className={styles.pills}>
+                                <span className={styles.tagStatus}>
+                                    <TagPill tag={data.tag} dot />
+                                    {canEditTag ? (
+                                        <button
+                                            type="button"
+                                            className={styles.button}
+                                            onClick={showTagPicker}
+                                        >
+                                            Change tag
+                                        </button>
+                                    ) : null}
                                 </span>
-                            ) : null}
-                            {data.track ? (
-                                <TrackPill track={data.track} dot />
-                            ) : null}
+                                {gradedBy(data.reviewers, data.myId) ? (
+                                    <span
+                                        className={styles.graded}
+                                        title="You have scored this application"
+                                    >
+                                        Graded by you
+                                    </span>
+                                ) : null}
+                                {data.track ? (
+                                    <TrackPill track={data.track} dot />
+                                ) : null}
+                            </div>
                         </div>
                         <dl className={styles.facts}>
                             <div>

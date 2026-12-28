@@ -6,6 +6,8 @@ import { reviewerChoiceLabel, type ReviewerRow } from "@/util/review-reviewers"
 import { TagPill } from "./TagPill"
 import styles from "./style.module.scss"
 
+export const TAG_PICKER_ID = "tag-picker"
+
 type Props = {
     children: React.ReactNode
     tag: ApplicantTag
@@ -80,7 +82,13 @@ export function DecisionCard(props: Props) {
 
 function TagPicker(props: Props) {
     return (
-        <>
+        <div
+            id={TAG_PICKER_ID}
+            role="group"
+            aria-label="Change tag"
+            tabIndex={-1}
+            className={styles.tagPicker}
+        >
             <h2 className={styles.cardTitle}>TAG</h2>
             {!props.emailed && (
                 <p id="tag-note" className={styles.tagNote}>
@@ -121,7 +129,7 @@ function TagPicker(props: Props) {
                     )
                 })}
             </div>
-        </>
+        </div>
     )
 }
 
