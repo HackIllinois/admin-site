@@ -542,6 +542,25 @@ export type ChallengeLeaderboard = {
  */
 export type ChallengeLeaderboardQueryLimit = number;
 
+export type ChallengeRemindersRequest = {
+    enabled: boolean;
+};
+
+export type ChallengeRemindersStatus = {
+    /**
+     * Admin switch, off by default. Only production sends.
+     */
+    enabled: boolean;
+    /**
+     * Start of the current or next send, or null if none are left
+     */
+    nextSendAt: string | null;
+    /**
+     * Eligible, unclaimed addresses as of now or the next window opening
+     */
+    waiting: number;
+};
+
 /**
  * Saloon Mercenary tier: 1, 2 or 3
  */
@@ -5645,6 +5664,38 @@ export type GetRegistrationChallengeLeaderboardResponses = {
 };
 
 export type GetRegistrationChallengeLeaderboardResponse = GetRegistrationChallengeLeaderboardResponses[keyof GetRegistrationChallengeLeaderboardResponses];
+
+export type GetRegistrationChallengeRemindersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/registration/challenge/reminders/';
+};
+
+export type GetRegistrationChallengeRemindersResponses = {
+    /**
+     * The reminder status
+     */
+    200: ChallengeRemindersStatus;
+};
+
+export type GetRegistrationChallengeRemindersResponse = GetRegistrationChallengeRemindersResponses[keyof GetRegistrationChallengeRemindersResponses];
+
+export type PutRegistrationChallengeRemindersData = {
+    body?: ChallengeRemindersRequest;
+    path?: never;
+    query?: never;
+    url: '/registration/challenge/reminders/';
+};
+
+export type PutRegistrationChallengeRemindersResponses = {
+    /**
+     * The new reminder status
+     */
+    200: ChallengeRemindersStatus;
+};
+
+export type PutRegistrationChallengeRemindersResponse = PutRegistrationChallengeRemindersResponses[keyof PutRegistrationChallengeRemindersResponses];
 
 export type GetRegistrationChallengeWorldData = {
     body?: never;
