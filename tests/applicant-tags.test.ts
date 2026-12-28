@@ -42,3 +42,7 @@ test("TAG_NOTE says Admitted is only a mark until decisions go out", () => {
     assert.match(TAG_NOTE, /no email/i)
     assert.match(TAG_NOTE, /decisions go out/i)
 })
+
+test("TAG_NOTE tells reviewers to waitlist applicants once reviewed", () => {
+    assert.match(TAG_NOTE, /Waitlisted as soon as you finish reviewing/)
+})
