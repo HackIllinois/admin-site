@@ -66,7 +66,8 @@ export function bulkTagSummary(
     result: BulkTagResult,
     tag: ApplicantTag,
 ): { kind: "ok" | "error"; text: string } {
-    const parts = [`Tagged ${count(result.updated.length)} ${tagLabel(tag)}.`]
+    const label = tagLabel(tag).replace(/\.$/, "")
+    const parts = [`Tagged ${count(result.updated.length)} ${label}.`]
     if (result.notFound.length)
         parts.push(
             `${count(result.notFound.length)} had no submitted application.`,
