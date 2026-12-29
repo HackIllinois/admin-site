@@ -1,36 +1,37 @@
 "use client"
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
-    AdmissionService,
     ApplicantTag,
     MailService,
     MailBulkSendResult,
     NewsletterService,
     NewsletterSubscription,
+    RecipientFilter,
 } from "@/generated"
-import { handleError, useRoles } from "@/util/api-client"
-import { hasAdminAccess } from "@/util/staff-access"
+import { handleError } from "@/util/api-client"
 import { renderEmailBody, renderEmailPreview } from "@/util/email-template"
 import styles from "./style.module.scss"
 import ImagePicker from "./ImagePicker"
 import { APPLICANT_TAGS, tagLabel, tagStyle } from "@/util/applicant-tags"
 import {
-    ADMISSION_TAGS_GROUP,
-    DEFAULT_EMAIL_GROUP,
-    countApplicantsByTag,
+    DEFAULT_APPLICANT_FILTER,
+    applicantLabel,
+    canSendDecision,
+    decisionLabel,
     emailsToCsv,
     emailsToText,
-    fetchTagEmails,
+    fetchApplicantEmails,
     groupConfirmation,
-    newsletterGroupValue,
     newsletterRecipients,
+    normalizeFilter,
     type PreparedGroup,
+    previewDecision,
     sendDecisionEmail,
-    sendEmailToGroup,
-    tagGroupValue,
+    sendToApplicants,
+    sendToNewsletter,
 } from "@/util/email-recipients"
 
-const DEFAULT_TAGS: ApplicantTag[] = ["ADMITTED", "ADMITTED_REIMBURSED"]
+type Mode = "applicants" | "newsletter"
 
 type SendState =
     | { status: "editing" }
@@ -41,28 +42,67 @@ type SendState =
     | { status: "sent-group" }
     | { status: "error"; message: string }
 
+type Audience =
+    | { status: "loading" }
+    | { status: "ready"; count: number; emails: string[] | null }
+    | { status: "error"; message: string }
+
+const TRACKS: { value: RecipientFilter["track"]; label: string }[] = [
+    { value: "any", label: "Any" },
+    { value: "pro", label: "Pro" },
+    { value: "general", label: "General" },
+]
+
+const CHALLENGES: { value: RecipientFilter["challenge"]; label: string }[] = [
+    { value: "any", label: "Any" },
+    { value: "finished", label: "Finished" },
+    { value: "not_finished", label: "Not finished" },
+]
+
+function Chip({
+    on,
+    disabled,
+    onClick,
+    children,
+}: {
+    on: boolean
+    disabled: boolean
+    onClick: () => void
+    children: React.ReactNode
+}) {
+    return (
+        <button
+            type="button"
+            aria-pressed={on}
+            disabled={disabled}
+            className={`${styles.tagChip} ${on ? styles.tagChipOn : ""}`}
+            onClick={onClick}
+        >
+            {children}
+        </button>
+    )
+}
+
 export default function Email() {
-    const canAccessAdmissions = hasAdminAccess(useRoles())
+    const [mode, setMode] = useState<Mode>("applicants")
+    const [filter, setFilter] = useState<RecipientFilter>(
+        DEFAULT_APPLICANT_FILTER,
+    )
     const [decisionEmail, setDecisionEmail] = useState(false)
+    const [newsletters, setNewsletters] = useState<NewsletterSubscription[]>([])
+    const [newsletterId, setNewsletterId] = useState("")
+    const [newslettersError, setNewslettersError] = useState("")
+    const [audience, setAudience] = useState<Audience>({ status: "loading" })
+    const [refreshKey, setRefreshKey] = useState(0)
+    const [listStatus, setListStatus] = useState("")
     const [subject, setSubject] = useState("")
     const [body, setBody] = useState("")
     const [assetBaseUrl, setAssetBaseUrl] = useState("")
-    const [recipientGroup, setRecipientGroup] = useState(DEFAULT_EMAIL_GROUP)
-    const [newsletters, setNewsletters] = useState<NewsletterSubscription[]>([])
-    const [groupsLoading, setGroupsLoading] = useState(true)
-    const [groupsError, setGroupsError] = useState("")
-    const [selectedTags, setSelectedTags] =
-        useState<ApplicantTag[]>(DEFAULT_TAGS)
-    const [tagCounts, setTagCounts] = useState<Record<
-        ApplicantTag,
-        number
-    > | null>(null)
-    const [tagsError, setTagsError] = useState("")
-    const [listStatus, setListStatus] = useState("")
     const [skipped, setSkipped] = useState<string[]>([])
     const bodyRef = useRef<HTMLTextAreaElement>(null)
     const selectionRef = useRef({ start: 0, end: 0 })
     const previewRef = useRef<HTMLIFrameElement>(null)
+    const audienceRequest = useRef(0)
     const [sendState, setSendState] = useState<SendState>({ status: "editing" })
     const [sendResult, setSendResult] = useState<MailBulkSendResult | null>(
         null,
@@ -70,122 +110,130 @@ export default function Email() {
 
     const locked =
         sendState.status !== "editing" && sendState.status !== "error"
+    const newsletterSelected = mode === "newsletter"
+    const sendingDecision =
+        mode === "applicants" && decisionEmail && canSendDecision(filter.tags)
+    const groupLabel = newsletterSelected
+        ? `Newsletter: ${newsletterId}`
+        : sendingDecision
+          ? decisionLabel(filter.tags)
+          : applicantLabel(filter)
+    const count = audience.status === "ready" ? audience.count : null
+    const groupReady = count !== null && count > 0
 
-    const registrationSelected = recipientGroup === DEFAULT_EMAIL_GROUP
-    const tagsSelected =
-        canAccessAdmissions && recipientGroup === ADMISSION_TAGS_GROUP
-    const sendingDecision = tagsSelected && decisionEmail
-    const newsletterSelected = !registrationSelected && !tagsSelected
-    const selectedNewsletter = newsletters.find(
-        (newsletter) =>
-            newsletterGroupValue(newsletter.newsletterId) === recipientGroup,
-    )
-    const tagTotal = tagCounts
-        ? selectedTags.reduce((sum, tag) => sum + tagCounts[tag], 0)
-        : 0
-    const groupLabel = registrationSelected
-        ? DEFAULT_EMAIL_GROUP
-        : tagsSelected
-          ? `${sendingDecision ? "Decision" : "Admission"} tags (${selectedTags.length})`
-          : `Newsletter: ${selectedNewsletter?.newsletterId ?? "unavailable"}`
-    const recipientCount = selectedNewsletter
-        ? newsletterRecipients(selectedNewsletter.subscribers).length
-        : 0
-    const groupReady =
-        registrationSelected ||
-        (tagsSelected && selectedTags.length > 0) ||
-        (newsletterSelected &&
-            !groupsLoading &&
-            !groupsError &&
-            !!selectedNewsletter &&
-            recipientCount > 0)
-
-    const loadGroups = useCallback(async () => {
-        setGroupsLoading(true)
-        setGroupsError("")
-        try {
-            const data = handleError(await NewsletterService.getNewsletter())
-            setNewsletters(
-                [...data].sort((a, b) =>
-                    a.newsletterId.localeCompare(b.newsletterId),
-                ),
-            )
-        } catch (err) {
-            setGroupsError(err instanceof Error ? err.message : String(err))
-        } finally {
-            setGroupsLoading(false)
-        }
-    }, [])
-
-    useEffect(() => {
-        void loadGroups()
-    }, [loadGroups])
-
-    const loadTagCounts = useCallback(async () => {
-        setTagsError("")
-        try {
-            const rows = handleError(
-                await AdmissionService.getAdmissionApplicants(),
-            )
-            setTagCounts(countApplicantsByTag(rows))
-        } catch (err) {
-            setTagsError(err instanceof Error ? err.message : String(err))
-        }
-    }, [])
-
-    useEffect(() => {
-        if (tagsSelected) void loadTagCounts()
-    }, [loadTagCounts, tagsSelected])
-
-    const toggleTag = (tag: ApplicantTag) => {
-        setSelectedTags((current) =>
-            current.includes(tag)
-                ? current.filter((t) => t !== tag)
-                : [...current, tag],
-        )
+    const resetSend = () => {
+        setSkipped([])
         setSendState({ status: "editing" })
         setSendResult(null)
-        setSkipped([])
     }
 
-    const copyList = async (
-        tag: ApplicantTag,
-        separator: "comma" | "newline",
-    ) => {
-        setListStatus(`Loading ${tagLabel(tag)}…`)
+    const updateFilter = (change: Partial<RecipientFilter>) => {
+        setFilter((current) => normalizeFilter({ ...current, ...change }))
+        resetSend()
+    }
+
+    const toggleTag = (tag: ApplicantTag) => {
+        const tags = filter.tags.includes(tag)
+            ? filter.tags.filter((t) => t !== tag)
+            : [...filter.tags, tag]
+        updateFilter({ tags })
+        if (!canSendDecision(tags)) setDecisionEmail(false)
+    }
+
+    const loadNewsletters = useCallback(async () => {
+        setNewslettersError("")
         try {
-            const emails = await fetchTagEmails(tag)
-            await navigator.clipboard.writeText(emailsToText(emails, separator))
-            setListStatus(
-                `Copied ${emails.length} emails for ${tagLabel(tag)}.`,
+            const data = handleError(await NewsletterService.getNewsletter())
+            const sorted = [...data].sort((a, b) =>
+                a.newsletterId.localeCompare(b.newsletterId),
+            )
+            setNewsletters(sorted)
+            setNewsletterId((current) =>
+                sorted.some((n) => n.newsletterId === current)
+                    ? current
+                    : (sorted[0]?.newsletterId ?? ""),
             )
         } catch (err) {
+            setNewslettersError(
+                err instanceof Error ? err.message : String(err),
+            )
+        }
+    }, [])
+
+    useEffect(() => {
+        if (newsletterSelected) void loadNewsletters()
+    }, [loadNewsletters, newsletterSelected, refreshKey])
+
+    // Count the current audience whenever it changes. Older answers are ignored.
+    useEffect(() => {
+        const request = ++audienceRequest.current
+        const settle = (next: Audience) => {
+            if (request === audienceRequest.current) setAudience(next)
+        }
+        const fail = (err: unknown) =>
+            settle({
+                status: "error",
+                message: err instanceof Error ? err.message : String(err),
+            })
+        if (newsletterSelected) {
+            const newsletter = newsletters.find(
+                (n) => n.newsletterId === newsletterId,
+            )
+            if (!newsletter) {
+                settle({ status: "loading" })
+                return
+            }
+            const emails = newsletterRecipients(newsletter.subscribers)
+            settle({ status: "ready", count: emails.length, emails })
+            return
+        }
+        settle({ status: "loading" })
+        if (decisionEmail && canSendDecision(filter.tags)) {
+            previewDecision(filter.tags)
+                .then(({ count }) =>
+                    settle({ status: "ready", count, emails: null }),
+                )
+                .catch(fail)
+            return
+        }
+        fetchApplicantEmails(filter)
+            .then(({ valid }) =>
+                settle({ status: "ready", count: valid.length, emails: valid }),
+            )
+            .catch(fail)
+    }, [
+        newsletterSelected,
+        newsletters,
+        newsletterId,
+        decisionEmail,
+        filter,
+        refreshKey,
+    ])
+
+    const copyList = async (separator: "comma" | "newline") => {
+        if (audience.status !== "ready" || !audience.emails) return
+        try {
+            await navigator.clipboard.writeText(
+                emailsToText(audience.emails, separator),
+            )
+            setListStatus(`Copied ${audience.emails.length} emails.`)
+        } catch (err) {
             setListStatus(
-                `Could not copy ${tagLabel(tag)}: ${err instanceof Error ? err.message : String(err)}`,
+                `Could not copy: ${err instanceof Error ? err.message : String(err)}`,
             )
         }
     }
 
-    const downloadCsv = async (tag: ApplicantTag) => {
-        setListStatus(`Loading ${tagLabel(tag)}…`)
-        try {
-            const emails = await fetchTagEmails(tag)
-            const url = URL.createObjectURL(
-                new Blob([emailsToCsv(emails)], { type: "text/csv" }),
-            )
-            const link = document.createElement("a")
-            link.href = url
-            link.download = `${tag.toLowerCase().replaceAll("_", "-")}.csv`
-            link.click()
-            URL.revokeObjectURL(url)
-            setListStatus(
-                `Downloaded ${emails.length} emails for ${tagLabel(tag)}.`,
-            )
-        } catch (err) {
-            setListStatus(
-                `Could not download ${tagLabel(tag)}: ${err instanceof Error ? err.message : String(err)}`,
-            )
-        }
+    const downloadCsv = () => {
+        if (audience.status !== "ready" || !audience.emails) return
+        const url = URL.createObjectURL(
+            new Blob([emailsToCsv(audience.emails)], { type: "text/csv" }),
+        )
+        const link = document.createElement("a")
+        link.href = url
+        link.download = "recipients.csv"
+        link.click()
+        URL.revokeObjectURL(url)
     }
 
     useEffect(() => {
@@ -249,8 +297,8 @@ export default function Email() {
                 body: {
                     subject,
                     body: email.body,
-                    ...(newsletterSelected && selectedNewsletter
-                        ? { newsletterId: selectedNewsletter.newsletterId }
+                    ...(newsletterSelected && newsletterId
+                        ? { newsletterId }
                         : {}),
                 },
             })
@@ -272,38 +320,29 @@ export default function Email() {
         try {
             const message = { subject, body: email.body }
             const confirmGroup = (group: PreparedGroup) => {
-                if (group.kind === "tags") setSkipped(group.invalid)
+                if (group.kind === "applicants") setSkipped(group.invalid)
                 if (!window.confirm(groupConfirmation(group))) return false
                 setSendState({ status: "sending-group" })
                 return true
             }
-            const data = sendingDecision
-                ? await sendDecisionEmail(selectedTags, message, confirmGroup)
-                : await sendEmailToGroup(
-                      tagsSelected
-                          ? tagGroupValue(selectedTags)
-                          : recipientGroup,
-                      message,
-                      confirmGroup,
-                  )
+            const data = newsletterSelected
+                ? await sendToNewsletter(newsletterId, message, confirmGroup)
+                : sendingDecision
+                  ? await sendDecisionEmail(filter.tags, message, confirmGroup)
+                  : await sendToApplicants(filter, message, confirmGroup)
             if (!data) {
                 setSendState({ status: "sent-self" })
                 return
             }
             setSendResult(data)
             setSendState({ status: "sent-group" })
+            setRefreshKey((key) => key + 1)
         } catch (err) {
             setSendState({
                 status: "error",
                 message: err instanceof Error ? err.message : String(err),
             })
         }
-    }
-
-    const handleEdit = () => {
-        setSkipped([])
-        setSendState({ status: "editing" })
-        setSendResult(null)
     }
 
     const insertImage = (html: string) => {
@@ -322,8 +361,269 @@ export default function Email() {
     return (
         <div className={styles.container}>
             <div className={styles.header}>
-                <h1>Email Preview</h1>
+                <h1>Email</h1>
             </div>
+
+            <section
+                className={styles.recipients}
+                aria-labelledby="email-recipients-title"
+            >
+                <h2 id="email-recipients-title">Recipients</h2>
+                <div
+                    role="group"
+                    aria-label="Audience"
+                    className={styles.audienceSwitch}
+                >
+                    {(["applicants", "newsletter"] as const).map((value) => (
+                        <button
+                            key={value}
+                            type="button"
+                            aria-pressed={mode === value}
+                            disabled={locked}
+                            onClick={() => {
+                                setMode(value)
+                                setDecisionEmail(false)
+                                resetSend()
+                            }}
+                        >
+                            {value === "applicants"
+                                ? "Applicants"
+                                : "Newsletter"}
+                        </button>
+                    ))}
+                </div>
+
+                {mode === "applicants" ? (
+                    <div className={styles.filters}>
+                        {!sendingDecision && (
+                            <div className={styles.filterRow}>
+                                <span className={styles.filterLabel}>
+                                    Track
+                                </span>
+                                <div
+                                    role="group"
+                                    aria-label="Track"
+                                    className={styles.tagChips}
+                                >
+                                    {TRACKS.map(({ value, label }) => (
+                                        <Chip
+                                            key={value}
+                                            on={filter.track === value}
+                                            disabled={locked}
+                                            onClick={() =>
+                                                updateFilter({ track: value })
+                                            }
+                                        >
+                                            {label}
+                                        </Chip>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        {!sendingDecision && filter.track === "pro" && (
+                            <div className={styles.filterRow}>
+                                <span className={styles.filterLabel}>
+                                    Pro track challenge
+                                </span>
+                                <div
+                                    role="group"
+                                    aria-label="Pro track challenge"
+                                    className={styles.tagChips}
+                                >
+                                    {CHALLENGES.map(({ value, label }) => (
+                                        <Chip
+                                            key={value}
+                                            on={filter.challenge === value}
+                                            disabled={locked}
+                                            onClick={() =>
+                                                updateFilter({
+                                                    challenge: value,
+                                                })
+                                            }
+                                        >
+                                            {label}
+                                        </Chip>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                        <div className={styles.filterRow}>
+                            <span className={styles.filterLabel}>
+                                Admission tag
+                            </span>
+                            <div
+                                role="group"
+                                aria-label="Admission tags"
+                                className={styles.tagChips}
+                            >
+                                {APPLICANT_TAGS.map((tag) => (
+                                    <Chip
+                                        key={tag}
+                                        on={filter.tags.includes(tag)}
+                                        disabled={
+                                            locked ||
+                                            (sendingDecision &&
+                                                tag === "IN_REVIEW")
+                                        }
+                                        onClick={() => toggleTag(tag)}
+                                    >
+                                        <span
+                                            className={styles.tagDot}
+                                            style={{
+                                                background: tagStyle(tag).dot,
+                                            }}
+                                        />
+                                        {tagLabel(tag)}
+                                    </Chip>
+                                ))}
+                            </div>
+                        </div>
+                        <div className={styles.options}>
+                            {!sendingDecision && (
+                                <>
+                                    <label>
+                                        <input
+                                            type="checkbox"
+                                            checked={filter.skipDecided}
+                                            disabled={locked}
+                                            onChange={(event) =>
+                                                updateFilter({
+                                                    skipDecided:
+                                                        event.target.checked,
+                                                })
+                                            }
+                                        />
+                                        Skip people who already got a decision
+                                        email
+                                    </label>
+                                    <label>
+                                        <input
+                                            type="checkbox"
+                                            checked={filter.attendeesOnly}
+                                            disabled={locked}
+                                            onChange={(event) =>
+                                                updateFilter({
+                                                    attendeesOnly:
+                                                        event.target.checked,
+                                                })
+                                            }
+                                        />
+                                        Attendees only
+                                    </label>
+                                </>
+                            )}
+                            <label
+                                title={
+                                    canSendDecision(filter.tags)
+                                        ? undefined
+                                        : "Select only decision tags (not In review)."
+                                }
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={sendingDecision}
+                                    disabled={
+                                        locked || !canSendDecision(filter.tags)
+                                    }
+                                    onChange={(event) => {
+                                        setDecisionEmail(event.target.checked)
+                                        resetSend()
+                                    }}
+                                />
+                                This is a decision email
+                            </label>
+                        </div>
+                    </div>
+                ) : (
+                    <div className={styles.filters}>
+                        <div className={styles.filterRow}>
+                            <label
+                                className={styles.filterLabel}
+                                htmlFor="email-newsletter"
+                            >
+                                List
+                            </label>
+                            <select
+                                id="email-newsletter"
+                                value={newsletterId}
+                                disabled={locked || newsletters.length === 0}
+                                onChange={(event) => {
+                                    setNewsletterId(event.target.value)
+                                    resetSend()
+                                }}
+                            >
+                                {newsletters.length === 0 && (
+                                    <option value="">No newsletters</option>
+                                )}
+                                {newsletters.map((newsletter) => (
+                                    <option
+                                        key={newsletter.newsletterId}
+                                        value={newsletter.newsletterId}
+                                    >
+                                        {newsletter.newsletterId}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        {newslettersError && (
+                            <p className={styles.errorMessage} role="alert">
+                                Could not load newsletters: {newslettersError}
+                            </p>
+                        )}
+                    </div>
+                )}
+
+                <div className={styles.countRow}>
+                    <span aria-live="polite" aria-atomic="true">
+                        {audience.status === "loading" ? (
+                            "…"
+                        ) : audience.status === "error" ? (
+                            <span className={styles.errorMessage}>
+                                Could not load recipients: {audience.message}
+                            </span>
+                        ) : (
+                            <>
+                                <strong>{audience.count}</strong>{" "}
+                                {audience.count === 1
+                                    ? "recipient"
+                                    : "recipients"}
+                            </>
+                        )}
+                    </span>
+                    <span className={styles.countActions}>
+                        <button
+                            type="button"
+                            onClick={() => setRefreshKey((key) => key + 1)}
+                        >
+                            Refresh
+                        </button>
+                        {audience.status === "ready" && audience.emails && (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => copyList("comma")}
+                                >
+                                    Copy emails
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => copyList("newline")}
+                                >
+                                    Copy lines
+                                </button>
+                                <button type="button" onClick={downloadCsv}>
+                                    CSV
+                                </button>
+                            </>
+                        )}
+                    </span>
+                </div>
+                {listStatus && (
+                    <p className={styles.copyStatus} role="status">
+                        {listStatus}
+                    </p>
+                )}
+            </section>
 
             <div className={styles.subjectRow}>
                 <label htmlFor="email-subject">Subject</label>
@@ -336,218 +636,6 @@ export default function Email() {
                     disabled={locked}
                 />
             </div>
-
-            <div className={styles.recipientRow}>
-                <label htmlFor="email-recipient-group">Recipient group</label>
-                <div className={styles.recipientControls}>
-                    <select
-                        id="email-recipient-group"
-                        value={recipientGroup}
-                        disabled={locked}
-                        aria-describedby="email-recipient-hint"
-                        onChange={(event) => {
-                            setRecipientGroup(event.target.value)
-                            setDecisionEmail(false)
-                            setSkipped([])
-                            setSendState({ status: "editing" })
-                            setSendResult(null)
-                        }}
-                    >
-                        <option value={DEFAULT_EMAIL_GROUP}>
-                            registration_submissions
-                        </option>
-                        {canAccessAdmissions && (
-                            <option value={ADMISSION_TAGS_GROUP}>
-                                Admission tags
-                            </option>
-                        )}
-                        <optgroup label="Newsletter groups">
-                            {newsletters.map((newsletter) => (
-                                <option
-                                    key={newsletter.newsletterId}
-                                    value={newsletterGroupValue(
-                                        newsletter.newsletterId,
-                                    )}
-                                >
-                                    {newsletter.newsletterId} (
-                                    {
-                                        newsletterRecipients(
-                                            newsletter.subscribers,
-                                        ).length
-                                    }{" "}
-                                    recipients)
-                                </option>
-                            ))}
-                        </optgroup>
-                        {newsletterSelected && !selectedNewsletter && (
-                            <option value={recipientGroup} disabled>
-                                Selected newsletter unavailable
-                            </option>
-                        )}
-                    </select>
-                    <button
-                        type="button"
-                        disabled={locked || groupsLoading}
-                        onClick={loadGroups}
-                    >
-                        {groupsLoading ? "Loading groups…" : "Refresh groups"}
-                    </button>
-                </div>
-                <p className={styles.editorHint} id="email-recipient-hint">
-                    {registrationSelected
-                        ? "Current registration audience: submissions matched to attendee profiles. No year filter is applied."
-                        : tagsSelected
-                          ? "Applicants with the selected tags. Emails are fetched again when sending and duplicates are removed."
-                          : `${recipientCount} unique recipients in this newsletter. Subscribers are checked again when sending. Each email includes a personal unsubscribe link.`}
-                </p>
-                {tagsSelected && (
-                    <div className={styles.tagPicker}>
-                        <div
-                            role="group"
-                            aria-label="Admission tags"
-                            className={styles.tagChips}
-                        >
-                            {APPLICANT_TAGS.map((tag) => {
-                                const on = selectedTags.includes(tag)
-                                return (
-                                    <button
-                                        key={tag}
-                                        type="button"
-                                        aria-pressed={on}
-                                        disabled={
-                                            locked ||
-                                            (sendingDecision &&
-                                                tag === "IN_REVIEW")
-                                        }
-                                        className={`${styles.tagChip} ${on ? styles.tagChipOn : ""}`}
-                                        onClick={() => toggleTag(tag)}
-                                    >
-                                        <span
-                                            className={styles.tagDot}
-                                            style={{
-                                                background: tagStyle(tag).dot,
-                                            }}
-                                        />
-                                        {tagLabel(tag)}
-                                        <span className={styles.tagCount}>
-                                            {tagCounts ? tagCounts[tag] : "…"}
-                                        </span>
-                                    </button>
-                                )
-                            })}
-                        </div>
-                        <label className={styles.decisionOption}>
-                            <input
-                                type="checkbox"
-                                checked={decisionEmail}
-                                disabled={
-                                    locked || selectedTags.includes("IN_REVIEW")
-                                }
-                                aria-describedby="decision-hint"
-                                onChange={(event) =>
-                                    setDecisionEmail(event.target.checked)
-                                }
-                            />
-                            This is a decision email
-                        </label>
-                        <p className={styles.editorHint} id="decision-hint">
-                            {selectedTags.includes("IN_REVIEW")
-                                ? "Remove In review to send a decision."
-                                : sendingDecision
-                                  ? "You’ll confirm how many people still need a decision. Each successful send makes the grades and tag final. After a Waitlisted email, admins can still change the tag. Sending a test to yourself never locks applications."
-                                  : "Leave unchecked for reminders. Reminders do not change application locks."}
-                        </p>
-                        {!sendingDecision && (
-                            <p className={styles.tagTotal}>
-                                Sends to <strong>{tagTotal}</strong> people, one
-                                email each.
-                            </p>
-                        )}
-                        {selectedTags.length === 0 && (
-                            <p className={styles.editorHint}>
-                                Select at least one tag.
-                            </p>
-                        )}
-                        {tagsError && (
-                            <p className={styles.errorMessage} role="alert">
-                                Could not load tag counts: {tagsError}
-                            </p>
-                        )}
-                    </div>
-                )}
-                {groupsError && (
-                    <p className={styles.errorMessage} role="alert">
-                        Could not load newsletter groups: {groupsError}.
-                        Registration submissions remain available. Select
-                        Refresh groups to retry.
-                    </p>
-                )}
-                {!groupsLoading && !groupsError && newsletters.length === 0 && (
-                    <p className={styles.editorHint}>
-                        No newsletter groups found.
-                    </p>
-                )}
-                {newsletterSelected && !groupsLoading && !groupReady && (
-                    <p className={styles.editorHint}>
-                        This group is unavailable or empty. Select another group
-                        or refresh the list.
-                    </p>
-                )}
-            </div>
-
-            <section
-                className={styles.mailingLists}
-                aria-labelledby="mailing-lists-title"
-            >
-                <h2 id="mailing-lists-title">Mailing lists</h2>
-                <p className={styles.editorHint}>
-                    One list per tag, built from current tags each time. Nothing
-                    is saved.
-                </p>
-                {APPLICANT_TAGS.map((tag) => (
-                    <div key={tag} className={styles.listRow}>
-                        <span
-                            className={styles.tagDot}
-                            style={{ background: tagStyle(tag).dot }}
-                        />
-                        <div className={styles.listInfo}>
-                            <div className={styles.listName}>
-                                {tagLabel(tag)}
-                            </div>
-                            <div className={styles.listMeta}>
-                                <span className={styles.tagCount}>
-                                    {tagCounts ? tagCounts[tag] : "…"}
-                                </span>{" "}
-                                people
-                            </div>
-                        </div>
-                        <button
-                            type="button"
-                            aria-label={`Copy emails for ${tagLabel(tag)}`}
-                            onClick={() => copyList(tag, "comma")}
-                        >
-                            Copy emails
-                        </button>
-                        <button
-                            type="button"
-                            aria-label={`Copy emails for ${tagLabel(tag)}, one per line`}
-                            onClick={() => copyList(tag, "newline")}
-                        >
-                            Copy lines
-                        </button>
-                        <button
-                            type="button"
-                            aria-label={`Download CSV for ${tagLabel(tag)}`}
-                            onClick={() => downloadCsv(tag)}
-                        >
-                            CSV
-                        </button>
-                    </div>
-                ))}
-                <p className={styles.copyStatus} role="status">
-                    {listStatus}
-                </p>
-            </section>
 
             <ImagePicker
                 assetBaseUrl={assetBaseUrl}
@@ -579,7 +667,6 @@ export default function Email() {
                         }}
                     />
                 </div>
-
                 <div className={styles.previewPane}>
                     <label>Preview</label>
                     <iframe
@@ -637,7 +724,7 @@ export default function Email() {
                     </button>
                 ) : sendState.status === "sent-self" ? (
                     <>
-                        <button className={styles.editBtn} onClick={handleEdit}>
+                        <button className={styles.editBtn} onClick={resetSend}>
                             Edit
                         </button>
                         <button
@@ -646,6 +733,7 @@ export default function Email() {
                             disabled={!email.body || !groupReady}
                         >
                             Send to {groupLabel}
+                            {count !== null && ` (${count})`}
                         </button>
                     </>
                 ) : sendState.status === "preparing-group" ||
@@ -657,7 +745,7 @@ export default function Email() {
                     </button>
                 ) : sendState.status === "sent-group" ? (
                     <>
-                        <button className={styles.editBtn} onClick={handleEdit}>
+                        <button className={styles.editBtn} onClick={resetSend}>
                             Edit
                         </button>
                         {sendResult && (
@@ -679,17 +767,19 @@ export default function Email() {
                                     — {sendResult.successCount} succeeded,{" "}
                                     {sendResult.failedCount} failed
                                 </span>
-                                {sendingDecision && (
-                                    <p
-                                        className={styles.editorHint}
-                                        role="status"
-                                    >
-                                        Only successful sends locked
-                                        applications.
-                                        {sendResult.failedCount > 0 &&
-                                            " To retry, select Edit and send another test. The next decision email skips previous successes."}
-                                    </p>
-                                )}
+                                {sendingDecision &&
+                                    sendResult.failedCount > 0 && (
+                                        <p
+                                            className={styles.editorHint}
+                                            role="status"
+                                        >
+                                            Only successful sends locked
+                                            applications. To retry, select Edit
+                                            and send another test. The next
+                                            decision email skips previous
+                                            successes.
+                                        </p>
+                                    )}
                                 {sendResult.errors.length > 0 && (
                                     <ul className={styles.errorList}>
                                         {sendResult.errors.map((err, i) => (
@@ -702,14 +792,11 @@ export default function Email() {
                     </>
                 ) : null}
             </div>
-            <p className={styles.sendHint}>
-                {sendState.status === "sent-self"
-                    ? `Test email sent. Check your inbox, then send to ${groupLabel}. Select Edit to change the message or recipient group.`
-                    : sendState.status === "editing" ||
-                        sendState.status === "error"
-                      ? `Send to Self sends only a test email to your account. After it succeeds, you can send to ${groupLabel}.`
-                      : ""}
-            </p>
+            {sendState.status === "sent-self" && (
+                <p className={styles.sendHint}>
+                    Test email sent. Check your inbox, then send to the group.
+                </p>
+            )}
         </div>
     )
 }

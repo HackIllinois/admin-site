@@ -3,18 +3,19 @@ import { afterEach, beforeEach, test } from "node:test"
 import { client } from "../generated/client.gen"
 import type { MailBulkSendResult } from "../generated"
 import {
-    DEFAULT_EMAIL_GROUP,
-    countApplicantsByTag,
+    DEFAULT_APPLICANT_FILTER,
+    ADMIN_ONLY_SEND_MESSAGE,
+    applicantLabel,
+    canSendDecision,
     emailsToCsv,
     emailsToText,
+    fetchApplicantEmails,
     groupConfirmation,
-    newsletterGroupValue,
-    sendEmailToGroup,
+    normalizeFilter,
     sendDecisionEmail,
+    sendToApplicants,
+    sendToNewsletter,
     splitValidEmails,
-    ADMIN_ONLY_SEND_MESSAGE,
-    tagGroupValue,
-    tagRecipients,
 } from "../util/email-recipients"
 
 const originalConfig = client.getConfig()
@@ -23,7 +24,7 @@ const message = { subject: "Test subject", body: "<p>Test body</p>" }
 const success = { success: true, successCount: 2, failedCount: 0, errors: [] }
 let requests: Request[] = []
 let subscribers: string[] = []
-let tagEmails: Record<string, string[]> = {}
+let applicantEmails: string[] = []
 let newsletterStatus = 200
 let sendResult: MailBulkSendResult = success
 let sendStatus = 200
@@ -33,7 +34,7 @@ const version = "a".repeat(64)
 beforeEach(() => {
     requests = []
     subscribers = ["one@example.com", "two@example.com"]
-    tagEmails = {}
+    applicantEmails = []
     newsletterStatus = 200
     sendResult = success
     sendStatus = 200
@@ -48,13 +49,6 @@ beforeEach(() => {
                 "https://email-test.invalid",
             )
             if (request.method === "GET") {
-                const url = new URL(request.url)
-                if (url.pathname === "/admission/applicants/emails/") {
-                    return Response.json({
-                        emails:
-                            tagEmails[url.searchParams.get("tag") ?? ""] ?? [],
-                    })
-                }
                 assert.ok(
                     new URL(request.url).pathname.startsWith("/newsletter/"),
                 )
@@ -66,6 +60,9 @@ beforeEach(() => {
                       )
             }
             assert.equal(request.method, "POST")
+            if (new URL(request.url).pathname === "/registration/recipients/") {
+                return Response.json({ emails: applicantEmails })
+            }
             if (
                 new URL(request.url).pathname ===
                 "/admission/decision-email/preview/"
@@ -92,23 +89,119 @@ afterEach(() => {
     else Reflect.deleteProperty(globalThis, "alert")
 })
 
-test("registration_submissions is the default and retains the existing attendee endpoint", async () => {
-    assert.equal(DEFAULT_EMAIL_GROUP, "registration_submissions")
-    const result = await sendEmailToGroup(
-        DEFAULT_EMAIL_GROUP,
-        message,
-        (group) => {
-            assert.match(
-                groupConfirmation(group),
-                /submissions matched to attendee profiles/,
-            )
-            return true
-        },
-    )
+const pro = {
+    ...DEFAULT_APPLICANT_FILTER,
+    track: "pro" as const,
+    challenge: "not_finished" as const,
+}
+
+test("applicants send fetches the filter right before confirming and posts that list to /mail/send/", async () => {
+    applicantEmails = ["a@x.com", "B@x.com", "b@x.com"]
+    const result = await sendToApplicants(pro, message, (group) => {
+        assert.equal(requests.length, 1, "fetch recipients before confirmation")
+        assert.equal(
+            groupConfirmation(group),
+            "Send this email to 2 recipients in Pro, challenge not finished? This cannot be undone.",
+        )
+        return true
+    })
     assert.deepEqual(result, success)
+    assert.deepEqual(
+        requests.map((req) => new URL(req.url).pathname),
+        ["/registration/recipients/", "/mail/send/"],
+    )
+    assert.deepEqual(await requests[0].json(), pro)
+    assert.deepEqual(await requests[1].json(), {
+        ...message,
+        emails: ["a@x.com", "b@x.com"],
+    })
+})
+
+test("applicants send posts only valid emails and reports skipped ones before confirming", async () => {
+    applicantEmails = ["a@x.com", "oops", "b@x.com", "bad@"]
+    let seenInvalid: string[] = []
+    await sendToApplicants(DEFAULT_APPLICANT_FILTER, message, (group) => {
+        assert.ok(group.kind === "applicants")
+        seenInvalid = group.invalid
+        assert.match(groupConfirmation(group), /2 recipients/)
+        assert.match(groupConfirmation(group), /Skipping 2 invalid/)
+        return true
+    })
+    assert.deepEqual(seenInvalid, ["oops", "bad@"])
+    assert.deepEqual((await requests[1].json()).emails, ["a@x.com", "b@x.com"])
+})
+
+test("applicants send with no recipients never confirms or sends", async () => {
+    const neverConfirm = () => assert.fail("must not confirm an empty audience")
+    await assert.rejects(
+        sendToApplicants(pro, message, neverConfirm),
+        /No applicants match these filters/,
+    )
+    applicantEmails = ["oops", "bad@"]
+    await assert.rejects(
+        sendToApplicants(pro, message, neverConfirm),
+        /No applicants with a valid address/,
+    )
+    assert.ok(
+        requests.every(
+            (r) => new URL(r.url).pathname === "/registration/recipients/",
+        ),
+    )
+})
+
+test("cancelling an applicants send posts nothing", async () => {
+    applicantEmails = ["a@x.com"]
+    assert.equal(await sendToApplicants(pro, message, () => false), null)
     assert.equal(requests.length, 1)
-    assert.equal(new URL(requests[0].url).pathname, "/mail/send/attendees/")
-    assert.deepEqual(await requests[0].json(), message)
+})
+
+test("a 403 from the applicants send gives the admin-only message without an alert", async () => {
+    applicantEmails = ["a@x.com"]
+    sendStatus = 403
+    globalThis.alert = () => assert.fail("must not alert")
+    await assert.rejects(
+        sendToApplicants(pro, message, () => true),
+        (err: Error) => err.message === ADMIN_ONLY_SEND_MESSAGE,
+    )
+})
+
+test("fetchApplicantEmails drops the challenge filter unless the track is Pro", async () => {
+    await fetchApplicantEmails({ ...pro, track: "general" })
+    assert.deepEqual(await requests[0].json(), {
+        ...DEFAULT_APPLICANT_FILTER,
+        track: "general",
+    })
+})
+
+test("normalizeFilter keeps tags in canonical order", () => {
+    assert.deepEqual(
+        normalizeFilter({
+            ...DEFAULT_APPLICANT_FILTER,
+            tags: ["REJECTED", "ADMITTED"],
+        }).tags,
+        ["ADMITTED", "REJECTED"],
+    )
+})
+
+test("applicantLabel names each filter that is set", () => {
+    assert.equal(applicantLabel(DEFAULT_APPLICANT_FILTER), "Applicants")
+    assert.equal(applicantLabel(pro), "Pro, challenge not finished")
+    assert.equal(
+        applicantLabel({
+            ...DEFAULT_APPLICANT_FILTER,
+            track: "general",
+            challenge: "finished",
+            tags: ["WAITLISTED", "ADMITTED"],
+            attendeesOnly: true,
+        }),
+        "General, Admitted or Waitlisted, attendees only",
+    )
+})
+
+test("canSendDecision needs final tags only", () => {
+    assert.equal(canSendDecision([]), false)
+    assert.equal(canSendDecision(["IN_REVIEW", "ADMITTED"]), false)
+    assert.equal(canSendDecision(["ADMITTED", "WAITLISTED"]), true)
 })
 
 test("newsletter send confirms fresh subscribers and sends the list identity for server-side delivery", async () => {
@@ -118,22 +211,18 @@ test("newsletter send confirms fresh subscribers and sends the list identity for
         "two@example.com",
         "",
     ]
-    const result = await sendEmailToGroup(
-        newsletterGroupValue("marketing"),
-        message,
-        (group) => {
-            assert.equal(
-                requests.length,
-                1,
-                "fetch subscribers before confirmation",
-            )
-            assert.match(
-                groupConfirmation(group),
-                /2 recipients in Newsletter: marketing/,
-            )
-            return true
-        },
-    )
+    const result = await sendToNewsletter("marketing", message, (group) => {
+        assert.equal(
+            requests.length,
+            1,
+            "fetch subscribers before confirmation",
+        )
+        assert.match(
+            groupConfirmation(group),
+            /2 recipients in Newsletter: marketing/,
+        )
+        return true
+    })
     assert.deepEqual(result, success)
     assert.equal(new URL(requests[0].url).pathname, "/newsletter/marketing/")
     assert.equal(new URL(requests[1].url).pathname, "/mail/send/newsletter/")
@@ -143,68 +232,34 @@ test("newsletter send confirms fresh subscribers and sends the list identity for
     })
 })
 
-test("a newsletter named registration_submissions does not select the registration audience", async () => {
-    await sendEmailToGroup(
-        newsletterGroupValue(DEFAULT_EMAIL_GROUP),
-        message,
-        () => true,
-    )
+test("cancelling a newsletter send posts nothing", async () => {
     assert.equal(
-        new URL(requests[0].url).pathname,
-        "/newsletter/registration_submissions/",
-    )
-    assert.equal(new URL(requests[1].url).pathname, "/mail/send/newsletter/")
-    assert.equal((await requests[1].json()).listName, DEFAULT_EMAIL_GROUP)
-})
-
-test("cancelling either confirmation sends no email", async () => {
-    assert.equal(
-        await sendEmailToGroup(DEFAULT_EMAIL_GROUP, message, () => false),
-        null,
-    )
-    assert.equal(requests.length, 0)
-    assert.equal(
-        await sendEmailToGroup(
-            newsletterGroupValue("marketing"),
-            message,
-            () => false,
-        ),
+        await sendToNewsletter("marketing", message, () => false),
         null,
     )
     assert.equal(requests.length, 1)
     assert.equal(requests[0].method, "GET")
 })
 
-test("empty newsletters cannot send or fall back to registration", async () => {
+test("empty or missing newsletters never send", async () => {
+    await assert.rejects(
+        sendToNewsletter("", message, () => true),
+        /Select a newsletter list/,
+    )
+    assert.equal(requests.length, 0)
     subscribers = []
     await assert.rejects(
-        sendEmailToGroup(newsletterGroupValue("empty"), message, () => {
+        sendToNewsletter("empty", message, () => {
             assert.fail("must not confirm an empty audience")
         }),
         /no recipients/,
     )
-    assert.equal(requests.length, 1)
-    assert.equal(requests[0].method, "GET")
-})
-
-test("newsletter lookup failures cannot send or fall back to registration", async () => {
     newsletterStatus = 404
     await assert.rejects(
-        sendEmailToGroup(newsletterGroupValue("deleted"), message, () => true),
+        sendToNewsletter("deleted", message, () => true),
         /Newsletter unavailable/,
     )
-    assert.equal(requests.length, 1)
-    assert.equal(requests[0].method, "GET")
-})
-
-test("invalid group identifiers never send", async () => {
-    for (const selection of ["", "unknown", "newsletter:"]) {
-        await assert.rejects(
-            sendEmailToGroup(selection, message, () => true),
-            /Select an available recipient group/,
-        )
-    }
-    assert.equal(requests.length, 0)
+    assert.ok(requests.every((r) => r.method === "GET"))
 })
 
 test("partial send results are returned without retrying successful recipients", async () => {
@@ -215,42 +270,10 @@ test("partial send results are returned without retrying successful recipients",
         errors: ["Delivery failed"],
     }
     assert.deepEqual(
-        await sendEmailToGroup(
-            newsletterGroupValue("marketing"),
-            message,
-            () => true,
-        ),
+        await sendToNewsletter("marketing", message, () => true),
         sendResult,
     )
     assert.equal(requests.length, 2)
-})
-
-test("tagRecipients unions several tag lists, normalizes and dedupes", () => {
-    assert.deepEqual(
-        tagRecipients([
-            [" A@x.com ", "b@x.com", ""],
-            ["a@x.com", "C@x.com"],
-        ]),
-        ["a@x.com", "b@x.com", "c@x.com"],
-    )
-    assert.deepEqual(tagRecipients([]), [])
-})
-
-test("countApplicantsByTag counts rows per tag and zero-fills", () => {
-    assert.deepEqual(
-        countApplicantsByTag([
-            { tag: "ADMITTED" },
-            { tag: "ADMITTED" },
-            { tag: "REJECTED" },
-        ]),
-        {
-            IN_REVIEW: 0,
-            ADMITTED: 2,
-            ADMITTED_REIMBURSED: 0,
-            WAITLISTED: 0,
-            REJECTED: 1,
-        },
-    )
 })
 
 test("emailsToText joins with comma or newline", () => {
@@ -274,62 +297,6 @@ test("emailsToCsv has a header, one row per email, and quotes unsafe values", ()
         'email\r\n"we""ird,@x.com"\r\n',
     )
     assert.equal(emailsToCsv([]), "email\r\n")
-})
-
-test("tag send unions fresh tag emails, confirms the deduped count, and posts to /mail/send/", async () => {
-    tagEmails = {
-        ADMITTED: ["a@x.com", "B@x.com"],
-        ADMITTED_REIMBURSED: ["b@x.com", "c@x.com"],
-    }
-    const result = await sendEmailToGroup(
-        tagGroupValue(["ADMITTED", "ADMITTED_REIMBURSED"]),
-        message,
-        (group) => {
-            assert.equal(requests.length, 2, "fetch emails before confirmation")
-            assert.equal(
-                groupConfirmation(group),
-                "Send this email to 3 recipients in Admission tags: Admitted, Admitted + reimb.? This cannot be undone.",
-            )
-            return true
-        },
-    )
-    assert.deepEqual(result, success)
-    assert.equal(new URL(requests[2].url).pathname, "/mail/send/")
-    assert.deepEqual(await requests[2].json(), {
-        ...message,
-        emails: ["a@x.com", "b@x.com", "c@x.com"],
-    })
-})
-
-test("tag send with no recipients or no tags never confirms or sends", async () => {
-    await assert.rejects(
-        sendEmailToGroup(tagGroupValue(["ADMITTED"]), message, () => {
-            assert.fail("must not confirm an empty audience")
-        }),
-        /no recipients/,
-    )
-    await assert.rejects(
-        sendEmailToGroup(tagGroupValue([]), message, () => true),
-        /Select at least one admission tag/,
-    )
-    await assert.rejects(
-        sendEmailToGroup("tags:NOPE", message, () => true),
-        /Select at least one admission tag/,
-    )
-    assert.ok(requests.every((r) => r.method === "GET"))
-})
-
-test("cancelling a tag send posts nothing", async () => {
-    tagEmails = { ADMITTED: ["a@x.com"] }
-    assert.equal(
-        await sendEmailToGroup(
-            tagGroupValue(["ADMITTED"]),
-            message,
-            () => false,
-        ),
-        null,
-    )
-    assert.equal(requests.length, 1)
 })
 
 test("splitValidEmails separates malformed addresses, normalizes and dedupes", () => {
@@ -364,45 +331,6 @@ test("splitValidEmails separates malformed addresses, normalizes and dedupes", (
         },
     )
     assert.deepEqual(splitValidEmails([]), { valid: [], invalid: [] })
-})
-
-test("tag send posts only valid emails and reports skipped ones before confirming", async () => {
-    tagEmails = { ADMITTED: ["a@x.com", "oops", "b@x.com", "bad@"] }
-    let seenInvalid: string[] = []
-    await sendEmailToGroup(tagGroupValue(["ADMITTED"]), message, (group) => {
-        assert.ok(group.kind === "tags")
-        seenInvalid = group.invalid
-        assert.match(groupConfirmation(group), /2 recipients/)
-        assert.match(groupConfirmation(group), /Skipping 2 invalid/)
-        return true
-    })
-    assert.deepEqual(seenInvalid, ["oops", "bad@"])
-    assert.deepEqual((await requests[1].json()).emails, ["a@x.com", "b@x.com"])
-})
-
-test("tag send with only invalid emails never confirms or posts", async () => {
-    tagEmails = { ADMITTED: ["oops", "bad@"] }
-    await assert.rejects(
-        sendEmailToGroup(tagGroupValue(["ADMITTED"]), message, () => {
-            assert.fail("must not confirm an empty audience")
-        }),
-        /no valid recipients/,
-    )
-    assert.ok(requests.every((r) => r.method === "GET"))
-})
-
-test("a 403 from the tag send gives the admin-only message without an alert", async () => {
-    tagEmails = { ADMITTED: ["a@x.com"] }
-    sendStatus = 403
-    globalThis.alert = () => assert.fail("must not alert")
-    await assert.rejects(
-        sendEmailToGroup(tagGroupValue(["ADMITTED"]), message, () => true),
-        (err: Error) => err.message === ADMIN_ONLY_SEND_MESSAGE,
-    )
-    assert.equal(
-        ADMIN_ONLY_SEND_MESSAGE,
-        "Only admins can send email. Ask an admin to send this list.",
-    )
 })
 
 test("decision email confirms the unsent count and sends the exact preview version", async () => {

@@ -1156,6 +1156,30 @@ export type RsvpStatistic = {
     pending: number;
 };
 
+export type RecipientFilter = {
+    track: 'any' | 'pro' | 'general';
+    /**
+     * The Pro track challenge. Only with track pro.
+     */
+    challenge: 'any' | 'finished' | 'not_finished';
+    /**
+     * Admission tags. Empty means any tag.
+     */
+    tags: Array<ApplicantTag>;
+    /**
+     * Leave out addresses that were sent a decision email, or are being sent one
+     */
+    skipDecided: boolean;
+    /**
+     * Only people with an attendee profile
+     */
+    attendeesOnly: boolean;
+};
+
+export type RecipientList = {
+    emails: Array<string>;
+};
+
 /**
  * Must be a valid HTTPS URL (or HTTP for localhost)
  */
@@ -5930,6 +5954,22 @@ export type PutRegistrationDraftResponses = {
 };
 
 export type PutRegistrationDraftResponse = PutRegistrationDraftResponses[keyof PutRegistrationDraftResponses];
+
+export type PostRegistrationRecipientsData = {
+    body?: RecipientFilter;
+    path?: never;
+    query?: never;
+    url: '/registration/recipients/';
+};
+
+export type PostRegistrationRecipientsResponses = {
+    /**
+     * The matching addresses
+     */
+    200: RecipientList;
+};
+
+export type PostRegistrationRecipientsResponse = PostRegistrationRecipientsResponses[keyof PostRegistrationRecipientsResponses];
 
 export type GetRegistrationStatusData = {
     body?: never;
