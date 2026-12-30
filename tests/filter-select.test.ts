@@ -4,6 +4,7 @@ import {
     findFilterOption,
     moveFilterOption,
     toggleRange,
+    toggleOne,
     searchFilterGroups,
     type FilterGroup,
 } from "../util/filter-select"
@@ -81,4 +82,11 @@ test("Shift selects and deselects an inclusive range in either direction", () =>
 test("a hidden anchor or an ordinary click only toggles the clicked choice", () => {
     assert.deepEqual(toggleRange(["a"], ["b", "c"], "c", "a"), ["a", "c"])
     assert.deepEqual(toggleRange(["a", "c"], ["a", "b", "c"], "a", null), ["c"])
+})
+
+test("toggleOne keeps at most one choice, and clicking it again clears it", () => {
+    assert.deepEqual(toggleOne([], "software"), ["software"])
+    assert.deepEqual(toggleOne(["software"], "hardware"), ["hardware"])
+    assert.deepEqual(toggleOne(["software"], "software"), [])
+    assert.deepEqual(toggleOne(["software", "both"], "both"), ["both"])
 })

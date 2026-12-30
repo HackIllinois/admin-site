@@ -142,7 +142,7 @@ test("withApplicationDetails keeps interest when decisions failed to load", () =
     )
     assert.deepEqual(
         rows.map((r) => r.interest),
-        [{ software: false, hardware: true }, null],
+        [{ software: false, hardware: true, firstChoice: "hardware" }, null],
     )
 })
 

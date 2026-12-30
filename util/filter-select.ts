@@ -64,6 +64,15 @@ export function moveFilterOption(
     return values[Math.min(values.length - 1, Math.max(0, index + step))]
 }
 
+// For filters where only one choice makes sense: clicking a choice selects
+// just that one, and clicking the selected choice again goes back to All
+export function toggleOne<T extends string>(
+    selected: readonly T[],
+    value: T,
+): T[] {
+    return selected.length === 1 && selected[0] === value ? [] : [value]
+}
+
 // Shift applies the clicked choice's new state to the whole visible range.
 // Keep selections outside that range, even when a search hides the anchor.
 export function toggleRange<T extends string>(
