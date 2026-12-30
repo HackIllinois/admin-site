@@ -1707,6 +1707,32 @@ export type VersionResponse = {
     version: string;
 };
 
+export type StandardDecisionVersion = {
+    id: string;
+    label: string;
+    /**
+     * Emails that use this version
+     */
+    count: number;
+    subject: string;
+    /**
+     * Full email document rendered with example details
+     */
+    html: string;
+};
+
+export type StandardDecisionPreview = {
+    count: number;
+    invalidCount: number;
+    version: string;
+    versions: Array<StandardDecisionVersion>;
+};
+
+export type StandardDecisionSend = {
+    tags: Array<ApplicantTag>;
+    version: string;
+};
+
 export type PutAdmissionAcceptData = {
     body?: AttendeeProfileCreateRequest;
     path?: never;
@@ -7476,6 +7502,104 @@ export type PostVersionIosByVersionResponses = {
 };
 
 export type PostVersionIosByVersionResponse = PostVersionIosByVersionResponses[keyof PostVersionIosByVersionResponses];
+
+export type PostAdmissionDecisionEmailStandardPreviewData = {
+    body?: DecisionEmailTags;
+    path?: never;
+    query?: never;
+    url: '/admission/decision-email/standard/preview/';
+};
+
+export type PostAdmissionDecisionEmailStandardPreviewErrors = {
+    /**
+     * The residence has no matching Travel cap or the amount is outside the allowed range
+     */
+    400: {
+        error: 'InvalidReimbursement';
+        message: "Check the applicant's residence and enter an amount within the published Travel cap.";
+    };
+};
+
+export type PostAdmissionDecisionEmailStandardPreviewError = PostAdmissionDecisionEmailStandardPreviewErrors[keyof PostAdmissionDecisionEmailStandardPreviewErrors];
+
+export type PostAdmissionDecisionEmailStandardPreviewResponses = {
+    /**
+     * The unsent recipients and one example of each version
+     */
+    200: StandardDecisionPreview;
+};
+
+export type PostAdmissionDecisionEmailStandardPreviewResponse = PostAdmissionDecisionEmailStandardPreviewResponses[keyof PostAdmissionDecisionEmailStandardPreviewResponses];
+
+export type PostAdmissionDecisionEmailStandardTestData = {
+    body?: StandardDecisionSend;
+    path?: never;
+    query?: never;
+    url: '/admission/decision-email/standard/test/';
+};
+
+export type PostAdmissionDecisionEmailStandardTestErrors = {
+    /**
+     * The residence has no matching Travel cap or the amount is outside the allowed range
+     */
+    400: {
+        error: 'InvalidReimbursement';
+        message: "Check the applicant's residence and enter an amount within the published Travel cap.";
+    };
+    /**
+     * Recipient list changed or is empty
+     */
+    409: {
+        error: 'DecisionAudienceChanged';
+        message: 'The decision recipients changed or there are no unsent decisions. Check the list and confirm again.';
+    };
+};
+
+export type PostAdmissionDecisionEmailStandardTestError = PostAdmissionDecisionEmailStandardTestErrors[keyof PostAdmissionDecisionEmailStandardTestErrors];
+
+export type PostAdmissionDecisionEmailStandardTestResponses = {
+    /**
+     * Delivery results
+     */
+    200: MailBulkSendResult;
+};
+
+export type PostAdmissionDecisionEmailStandardTestResponse = PostAdmissionDecisionEmailStandardTestResponses[keyof PostAdmissionDecisionEmailStandardTestResponses];
+
+export type PostAdmissionDecisionEmailStandardData = {
+    body?: StandardDecisionSend;
+    path?: never;
+    query?: never;
+    url: '/admission/decision-email/standard/';
+};
+
+export type PostAdmissionDecisionEmailStandardErrors = {
+    /**
+     * The residence has no matching Travel cap or the amount is outside the allowed range
+     */
+    400: {
+        error: 'InvalidReimbursement';
+        message: "Check the applicant's residence and enter an amount within the published Travel cap.";
+    };
+    /**
+     * Recipient list changed or is empty
+     */
+    409: {
+        error: 'DecisionAudienceChanged';
+        message: 'The decision recipients changed or there are no unsent decisions. Check the list and confirm again.';
+    };
+};
+
+export type PostAdmissionDecisionEmailStandardError = PostAdmissionDecisionEmailStandardErrors[keyof PostAdmissionDecisionEmailStandardErrors];
+
+export type PostAdmissionDecisionEmailStandardResponses = {
+    /**
+     * Delivery results
+     */
+    200: MailBulkSendResult;
+};
+
+export type PostAdmissionDecisionEmailStandardResponse = PostAdmissionDecisionEmailStandardResponses[keyof PostAdmissionDecisionEmailStandardResponses];
 
 export type ClientOptions = {
     baseUrl: 'https://adonix.hackillinois.org' | (string & {});

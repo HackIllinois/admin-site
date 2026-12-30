@@ -7,11 +7,14 @@ import {
     NewsletterService,
     NewsletterSubscription,
     RecipientFilter,
+    StandardDecisionPreview,
 } from "@/generated"
 import { handleError } from "@/util/api-client"
 import { renderEmailBody, renderEmailPreview } from "@/util/email-template"
 import styles from "./style.module.scss"
+import Chip from "./Chip"
 import ImagePicker from "./ImagePicker"
+import StandardDecision from "./StandardDecision"
 import { APPLICANT_TAGS, tagLabel, tagStyle } from "@/util/applicant-tags"
 import {
     DEFAULT_APPLICANT_FILTER,
@@ -26,12 +29,16 @@ import {
     normalizeFilter,
     type PreparedGroup,
     previewDecision,
+    previewStandardDecision,
     sendDecisionEmail,
+    sendStandardDecisionEmail,
+    sendStandardDecisionTest,
     sendToApplicants,
     sendToNewsletter,
 } from "@/util/email-recipients"
 
 type Mode = "applicants" | "newsletter"
+type DecisionMessage = "standard" | "custom"
 
 type SendState =
     | { status: "editing" }
@@ -44,7 +51,12 @@ type SendState =
 
 type Audience =
     | { status: "loading" }
-    | { status: "ready"; count: number; emails: string[] | null }
+    | {
+          status: "ready"
+          count: number
+          emails: string[] | null
+          standard?: StandardDecisionPreview
+      }
     | { status: "error"; message: string }
 
 const TRACKS: { value: RecipientFilter["track"]; label: string }[] = [
@@ -59,36 +71,15 @@ const CHALLENGES: { value: RecipientFilter["challenge"]; label: string }[] = [
     { value: "not_finished", label: "Not finished" },
 ]
 
-function Chip({
-    on,
-    disabled,
-    onClick,
-    children,
-}: {
-    on: boolean
-    disabled: boolean
-    onClick: () => void
-    children: React.ReactNode
-}) {
-    return (
-        <button
-            type="button"
-            aria-pressed={on}
-            disabled={disabled}
-            className={`${styles.tagChip} ${on ? styles.tagChipOn : ""}`}
-            onClick={onClick}
-        >
-            {children}
-        </button>
-    )
-}
-
 export default function Email() {
     const [mode, setMode] = useState<Mode>("applicants")
     const [filter, setFilter] = useState<RecipientFilter>(
         DEFAULT_APPLICANT_FILTER,
     )
     const [decisionEmail, setDecisionEmail] = useState(false)
+    const [decisionMessage, setDecisionMessage] =
+        useState<DecisionMessage>("standard")
+    const [testedVersion, setTestedVersion] = useState("")
     const [newsletters, setNewsletters] = useState<NewsletterSubscription[]>([])
     const [newsletterId, setNewsletterId] = useState("")
     const [newslettersError, setNewslettersError] = useState("")
@@ -113,13 +104,21 @@ export default function Email() {
     const newsletterSelected = mode === "newsletter"
     const sendingDecision =
         mode === "applicants" && decisionEmail && canSendDecision(filter.tags)
+    const sendingStandard = sendingDecision && decisionMessage === "standard"
+    const standard = (audience.status === "ready" && audience.standard) || null
     const groupLabel = newsletterSelected
         ? `Newsletter: ${newsletterId}`
         : sendingDecision
           ? decisionLabel(filter.tags)
           : applicantLabel(filter)
     const count = audience.status === "ready" ? audience.count : null
-    const groupReady = count !== null && count > 0
+    // Refresh can load a newer standard email than the one that was tested.
+    const testOutdated =
+        sendingStandard &&
+        sendState.status === "sent-self" &&
+        standard !== null &&
+        standard.version !== testedVersion
+    const groupReady = count !== null && count > 0 && !testOutdated
 
     const resetSend = () => {
         setSkipped([])
@@ -188,7 +187,20 @@ export default function Email() {
             return
         }
         settle({ status: "loading" })
-        if (decisionEmail && canSendDecision(filter.tags)) {
+        if (sendingStandard) {
+            previewStandardDecision(filter.tags)
+                .then((standard) =>
+                    settle({
+                        status: "ready",
+                        count: standard.count,
+                        emails: null,
+                        standard,
+                    }),
+                )
+                .catch(fail)
+            return
+        }
+        if (sendingDecision) {
             previewDecision(filter.tags)
                 .then(({ count }) =>
                     settle({ status: "ready", count, emails: null }),
@@ -205,7 +217,8 @@ export default function Email() {
         newsletterSelected,
         newsletters,
         newsletterId,
-        decisionEmail,
+        sendingDecision,
+        sendingStandard,
         filter,
         refreshKey,
     ])
@@ -290,9 +303,15 @@ export default function Email() {
     useEffect(updatePreviewTitle, [updatePreviewTitle])
 
     const handleSendSelf = async () => {
-        if (!email.body) return
+        if (sendingStandard ? !standard : !email.body) return
         setSendState({ status: "sending-self" })
         try {
+            if (sendingStandard && standard) {
+                await sendStandardDecisionTest(filter.tags, standard)
+                setTestedVersion(standard.version)
+                setSendState({ status: "sent-self" })
+                return
+            }
             const result = await MailService.postMailSendSelf({
                 body: {
                     subject,
@@ -309,11 +328,16 @@ export default function Email() {
                 status: "error",
                 message: err instanceof Error ? err.message : String(err),
             })
+            if (sendingStandard) setRefreshKey((key) => key + 1)
         }
     }
 
     const handleSendGroup = async () => {
-        if (!email.body || !groupReady || sendState.status !== "sent-self")
+        if (
+            (sendingStandard ? !standard : !email.body) ||
+            !groupReady ||
+            sendState.status !== "sent-self"
+        )
             return
         setSendState({ status: "preparing-group" })
         setSkipped([])
@@ -327,9 +351,19 @@ export default function Email() {
             }
             const data = newsletterSelected
                 ? await sendToNewsletter(newsletterId, message, confirmGroup)
-                : sendingDecision
-                  ? await sendDecisionEmail(filter.tags, message, confirmGroup)
-                  : await sendToApplicants(filter, message, confirmGroup)
+                : sendingStandard && standard
+                  ? await sendStandardDecisionEmail(
+                        filter.tags,
+                        standard,
+                        confirmGroup,
+                    )
+                  : sendingDecision
+                    ? await sendDecisionEmail(
+                          filter.tags,
+                          message,
+                          confirmGroup,
+                      )
+                    : await sendToApplicants(filter, message, confirmGroup)
             if (!data) {
                 setSendState({ status: "sent-self" })
                 return
@@ -342,6 +376,7 @@ export default function Email() {
                 status: "error",
                 message: err instanceof Error ? err.message : String(err),
             })
+            if (sendingStandard) setRefreshKey((key) => key + 1)
         }
     }
 
@@ -372,7 +407,7 @@ export default function Email() {
                 <div
                     role="group"
                     aria-label="Audience"
-                    className={styles.audienceSwitch}
+                    className={`${styles.segmented} ${styles.audienceSwitch}`}
                 >
                     {(["applicants", "newsletter"] as const).map((value) => (
                         <button
@@ -527,12 +562,46 @@ export default function Email() {
                                     }
                                     onChange={(event) => {
                                         setDecisionEmail(event.target.checked)
+                                        setDecisionMessage("standard")
                                         resetSend()
                                     }}
                                 />
                                 This is a decision email
                             </label>
                         </div>
+                        {sendingDecision && (
+                            <div className={styles.filterRow}>
+                                <span className={styles.filterLabel}>
+                                    Message
+                                </span>
+                                <div
+                                    role="group"
+                                    aria-label="Message"
+                                    className={styles.segmented}
+                                >
+                                    {(["standard", "custom"] as const).map(
+                                        (value) => (
+                                            <button
+                                                key={value}
+                                                type="button"
+                                                aria-pressed={
+                                                    decisionMessage === value
+                                                }
+                                                disabled={locked}
+                                                onClick={() => {
+                                                    setDecisionMessage(value)
+                                                    resetSend()
+                                                }}
+                                            >
+                                                {value === "standard"
+                                                    ? "Standard email"
+                                                    : "Write my own"}
+                                            </button>
+                                        ),
+                                    )}
+                                </div>
+                            </div>
+                        )}
                     </div>
                 ) : (
                     <div className={styles.filters}>
@@ -625,69 +694,79 @@ export default function Email() {
                 )}
             </section>
 
-            <div className={styles.subjectRow}>
-                <label htmlFor="email-subject">Subject</label>
-                <input
-                    id="email-subject"
-                    type="text"
-                    placeholder="Enter email subject..."
-                    value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
-                    disabled={locked}
-                />
-            </div>
+            {sendingStandard ? (
+                <StandardDecision preview={standard} />
+            ) : (
+                <>
+                    <div className={styles.subjectRow}>
+                        <label htmlFor="email-subject">Subject</label>
+                        <input
+                            id="email-subject"
+                            type="text"
+                            placeholder="Enter email subject..."
+                            value={subject}
+                            onChange={(e) => setSubject(e.target.value)}
+                            disabled={locked}
+                        />
+                    </div>
 
-            <ImagePicker
-                assetBaseUrl={assetBaseUrl}
-                disabled={locked}
-                onInsert={insertImage}
-            />
-
-            <div className={styles.editorLayout}>
-                <div className={styles.editorPane}>
-                    <label htmlFor="email-body">Body (HTML)</label>
-                    <p className={styles.editorHint} id="email-body-hint">
-                        The HackIllinois header and footer are included
-                        automatically. Place your cursor where you want an
-                        image, then select Insert image above.
-                    </p>
-                    <textarea
-                        ref={bodyRef}
-                        id="email-body"
-                        aria-describedby="email-body-hint"
-                        placeholder="Enter email body HTML..."
-                        value={body}
-                        onChange={(e) => setBody(e.target.value)}
+                    <ImagePicker
+                        assetBaseUrl={assetBaseUrl}
                         disabled={locked}
-                        onSelect={(event) => {
-                            selectionRef.current = {
-                                start: event.currentTarget.selectionStart,
-                                end: event.currentTarget.selectionEnd,
-                            }
-                        }}
+                        onInsert={insertImage}
                     />
-                </div>
-                <div className={styles.previewPane}>
-                    <label>Preview</label>
-                    <iframe
-                        ref={previewRef}
-                        className={styles.previewFrame}
-                        srcDoc={previewHtml}
-                        onLoad={() => {
-                            updatePreviewBody()
-                            updatePreviewTitle()
-                        }}
-                        sandbox="allow-same-origin"
-                        title="Email Preview"
-                    />
-                </div>
-            </div>
+
+                    <div className={styles.editorLayout}>
+                        <div className={styles.editorPane}>
+                            <label htmlFor="email-body">Body (HTML)</label>
+                            <p
+                                className={styles.editorHint}
+                                id="email-body-hint"
+                            >
+                                The HackIllinois header and footer are included
+                                automatically. Place your cursor where you want
+                                an image, then select Insert image above.
+                            </p>
+                            <textarea
+                                ref={bodyRef}
+                                id="email-body"
+                                aria-describedby="email-body-hint"
+                                placeholder="Enter email body HTML..."
+                                value={body}
+                                onChange={(e) => setBody(e.target.value)}
+                                disabled={locked}
+                                onSelect={(event) => {
+                                    selectionRef.current = {
+                                        start: event.currentTarget
+                                            .selectionStart,
+                                        end: event.currentTarget.selectionEnd,
+                                    }
+                                }}
+                            />
+                        </div>
+                        <div className={styles.previewPane}>
+                            <label>Preview</label>
+                            <iframe
+                                ref={previewRef}
+                                className={styles.previewFrame}
+                                srcDoc={previewHtml}
+                                onLoad={() => {
+                                    updatePreviewBody()
+                                    updatePreviewTitle()
+                                }}
+                                sandbox="allow-same-origin"
+                                title="Email Preview"
+                            />
+                        </div>
+                    </div>
+                </>
+            )}
 
             {sendState.status === "error" && (
                 <div className={styles.errorMessage}>{sendState.message}</div>
             )}
 
-            {email.error && (
+            {!sendingStandard && email.error && (
                 <div className={styles.errorMessage} role="alert">
                     {email.error}
                 </div>
@@ -714,9 +793,15 @@ export default function Email() {
                     <button
                         className={styles.sendSelfBtn}
                         onClick={handleSendSelf}
-                        disabled={!subject || !body || !email.body}
+                        disabled={
+                            sendingStandard
+                                ? !standard?.count
+                                : !subject || !body || !email.body
+                        }
                     >
-                        Send to Self
+                        {sendingStandard && (standard?.versions.length ?? 0) > 1
+                            ? "Send Every Version to Self"
+                            : "Send to Self"}
                     </button>
                 ) : sendState.status === "sending-self" ? (
                     <button className={styles.sendSelfBtn} disabled>
@@ -730,7 +815,9 @@ export default function Email() {
                         <button
                             className={styles.sendGroupBtn}
                             onClick={handleSendGroup}
-                            disabled={!email.body || !groupReady}
+                            disabled={
+                                (!sendingStandard && !email.body) || !groupReady
+                            }
                         >
                             Send to {groupLabel}
                             {count !== null && ` (${count})`}
@@ -794,7 +881,9 @@ export default function Email() {
             </div>
             {sendState.status === "sent-self" && (
                 <p className={styles.sendHint}>
-                    Test email sent. Check your inbox, then send to the group.
+                    {testOutdated
+                        ? "The recipients or their details changed since your test. Select Edit and send another test."
+                        : "Test email sent. Check your inbox, then send to the group."}
                 </p>
             )}
         </div>

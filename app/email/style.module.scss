@@ -51,11 +51,15 @@
     }
 
     .audienceSwitch {
+        margin-bottom: 16px;
+    }
+
+    .segmented {
         display: inline-flex;
+        width: fit-content;
         border: 1px solid $border-input;
         border-radius: $radius-control;
         overflow: hidden;
-        margin-bottom: 16px;
 
         button {
             height: 36px;
@@ -335,6 +339,25 @@
             border-radius: 5px;
             background: white;
             min-height: 300px;
+        }
+    }
+
+    .standardDecision {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        color: #444;
+
+        p {
+            margin: 0;
+        }
+
+        .previewFrame {
+            height: calc(100vh - 420px);
+            min-height: 480px;
+            border: 1px solid hsl(0, 0%, 80%);
+            border-radius: 5px;
+            background: white;
         }
     }
 
