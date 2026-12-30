@@ -2,7 +2,14 @@
 
 import { Skeleton } from "@mui/material"
 import Link from "next/link"
-import { useEffect, useMemo, useRef, useState } from "react"
+import {
+    Fragment,
+    type ReactNode,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react"
 import {
     AdmissionService,
     AuthService,
@@ -41,9 +48,24 @@ import {
 } from "@/util/admissions-list"
 import {
     INTEREST_FILTERS,
+    interestLabel,
+    interestTagLabel,
+    interestTags,
     type InterestFilter,
 } from "@/util/applicant-interest"
 import { formatHumanTotal } from "@/util/review-rubric"
+import {
+    MAX_TABLE_COLUMNS,
+    availableColumns,
+    columnLabel,
+    defaultColumns,
+    gridTemplate,
+    readSavedColumns,
+    setColumn,
+    shownColumns,
+    type ColumnKey,
+    type ColumnSlots,
+} from "@/util/admissions-columns"
 import { hasAdminAccess } from "@/util/staff-access"
 import { reviewerChoiceLabel, reviewerChoices } from "@/util/review-reviewers"
 import {
@@ -352,6 +374,32 @@ export default function Admissions() {
     }, [localPreview])
 
     const isAdmin = assignContext !== null
+
+    // Each person picks the table's columns; the choice is kept per role in
+    // this browser
+    const columnsStorageKey = `admissions-columns:${isAdmin ? "admin" : "staff"}`
+    const [columnSlots, setColumnSlots] = useState<ColumnSlots>(() =>
+        defaultColumns(false),
+    )
+    useEffect(() => {
+        let saved: string | null = null
+        try {
+            saved = window.localStorage.getItem(columnsStorageKey)
+        } catch {
+            // Storage can be blocked; the defaults still work
+        }
+        setColumnSlots(readSavedColumns(saved, isAdmin))
+    }, [columnsStorageKey, isAdmin])
+    const saveColumns = (next: ColumnSlots) => {
+        setColumnSlots(next)
+        try {
+            window.localStorage.setItem(columnsStorageKey, JSON.stringify(next))
+        } catch {
+            // Keep the choice for this visit only
+        }
+    }
+    const columns = shownColumns(columnSlots)
+    const gridStyle = { gridTemplateColumns: gridTemplate(columns, isAdmin) }
     useEffect(() => {
         if (!localPreview && !isAdmin) return
         let cancelled = false
@@ -875,10 +923,6 @@ export default function Admissions() {
                         }
                         options={BOOSTER_FILTERS}
                     />
-                    <span className={styles.resultCount}>
-                        Choose one or more options per filter. Shift-click to
-                        select a range.
-                    </span>
                 </div>
 
                 <div
@@ -911,6 +955,60 @@ export default function Admissions() {
                             {activeFilters === 1 ? "filter" : "filters"}
                         </button>
                     )}
+                    <details className={styles.columnsMenu}>
+                        <summary className={styles.clearButton}>
+                            Columns
+                        </summary>
+                        <div
+                            className={styles.columnsPanel}
+                            role="group"
+                            aria-label="Table columns"
+                        >
+                            <p className={styles.columnsHint}>
+                                Choose up to {MAX_TABLE_COLUMNS} columns after
+                                Applicant.
+                            </p>
+                            {columnSlots.map((slot, index) => (
+                                <label
+                                    key={index}
+                                    className={styles.columnSlot}
+                                >
+                                    <span>Column {index + 1}</span>
+                                    <select
+                                        value={slot ?? ""}
+                                        onChange={(event) =>
+                                            saveColumns(
+                                                setColumn(
+                                                    columnSlots,
+                                                    index,
+                                                    (event.target.value ||
+                                                        null) as ColumnKey | null,
+                                                ),
+                                            )
+                                        }
+                                    >
+                                        <option value="">None</option>
+                                        {availableColumns(isAdmin).map(
+                                            (key) => (
+                                                <option key={key} value={key}>
+                                                    {columnLabel(key, isAdmin)}
+                                                </option>
+                                            ),
+                                        )}
+                                    </select>
+                                </label>
+                            ))}
+                            <button
+                                type="button"
+                                className={styles.clearButton}
+                                onClick={() =>
+                                    saveColumns(defaultColumns(isAdmin))
+                                }
+                            >
+                                Reset to default
+                            </button>
+                        </div>
+                    </details>
                     {pagination}
                 </div>
             </fieldset>
@@ -1066,6 +1164,7 @@ export default function Admissions() {
                     <div className={styles.table} role="table">
                         <div
                             className={`${styles.gridRow} ${styles.headRow} ${canAssign ? styles.selectable : ""}`}
+                            style={gridStyle}
                             role="row"
                         >
                             {canAssign && (
@@ -1086,52 +1185,59 @@ export default function Admissions() {
                                 </span>
                             )}
                             <span role="columnheader">Applicant</span>
-                            <span role="columnheader">School</span>
-                            <span role="columnheader">Reviewers</span>
-                            <span
-                                role="columnheader"
-                                title={
-                                    isAdmin
-                                        ? "Average total including boosters"
-                                        : "Your total including boosters"
-                                }
-                            >
-                                {isAdmin ? "Human average" : "Your score"}
-                            </span>
-                            {isAdmin && (
-                                <span role="columnheader">AI score</span>
-                            )}
-                            {isAdmin && (
-                                <span role="columnheader" aria-sort={gradeSort}>
-                                    <button
-                                        type="button"
-                                        className={styles.gradeSort}
-                                        disabled={busy}
-                                        onClick={() => {
-                                            selectionAnchor.current = null
-                                            setRequestedPage(1)
-                                            setGradeSort(
-                                                gradeSort === "descending"
-                                                    ? "ascending"
-                                                    : gradeSort === "ascending"
-                                                      ? "none"
-                                                      : "descending",
-                                            )
-                                        }}
+                            {columns.map((key) =>
+                                key === "finalGrade" ? (
+                                    <span
+                                        key={key}
+                                        role="columnheader"
+                                        aria-sort={gradeSort}
+                                        title="0.3 × AI score + 0.7 × normalized technical + passion score (no boosters), set when an admin finalizes grades"
                                     >
-                                        Final grade{" "}
-                                        <span aria-hidden="true">
-                                            {gradeSort === "descending"
-                                                ? "↓"
-                                                : gradeSort === "ascending"
-                                                  ? "↑"
-                                                  : "↕"}
-                                        </span>
-                                    </button>
-                                </span>
+                                        <button
+                                            type="button"
+                                            className={styles.gradeSort}
+                                            disabled={busy}
+                                            onClick={() => {
+                                                selectionAnchor.current = null
+                                                setRequestedPage(1)
+                                                setGradeSort(
+                                                    gradeSort === "descending"
+                                                        ? "ascending"
+                                                        : gradeSort ===
+                                                            "ascending"
+                                                          ? "none"
+                                                          : "descending",
+                                                )
+                                            }}
+                                        >
+                                            Final grade{" "}
+                                            <span aria-hidden="true">
+                                                {gradeSort === "descending"
+                                                    ? "↓"
+                                                    : gradeSort === "ascending"
+                                                      ? "↑"
+                                                      : "↕"}
+                                            </span>
+                                        </button>
+                                    </span>
+                                ) : (
+                                    <span
+                                        key={key}
+                                        role="columnheader"
+                                        title={
+                                            key === "human"
+                                                ? isAdmin
+                                                    ? "Average total including boosters"
+                                                    : "Your total including boosters"
+                                                : key === "interest"
+                                                  ? "Software or Hardware: chose only that area, or both with it first. Both: chose both"
+                                                  : undefined
+                                        }
+                                    >
+                                        {columnLabel(key, isAdmin)}
+                                    </span>
+                                ),
                             )}
-                            <span role="columnheader">Tag</span>
-                            <span role="columnheader">Track</span>
                         </div>
                         {state.status === "loading" && (
                             <div className={styles.skeletons} aria-busy="true">
@@ -1175,6 +1281,152 @@ export default function Admissions() {
                                           (review) =>
                                               review.reviewerId === myId,
                                       )?.total
+                                const cells: Record<ColumnKey, ReactNode> = {
+                                    school: (
+                                        <span
+                                            className={styles.school}
+                                            role="cell"
+                                        >
+                                            <Highlight
+                                                text={r.school}
+                                                query={query}
+                                            />
+                                        </span>
+                                    ),
+                                    reviewers: (
+                                        <span
+                                            className={
+                                                r.reviewers.length
+                                                    ? styles.reviewers
+                                                    : styles.unassigned
+                                            }
+                                            role="cell"
+                                        >
+                                            {r.reviewers.length
+                                                ? reviewerNames(r)
+                                                : "Unassigned"}
+                                        </span>
+                                    ),
+                                    human: (
+                                        <span
+                                            className={styles.score}
+                                            role="cell"
+                                        >
+                                            {formatHumanTotal(humanScore)}
+                                        </span>
+                                    ),
+                                    aiScore: (
+                                        <span
+                                            className={styles.score}
+                                            role="cell"
+                                        >
+                                            {aiScoreText(
+                                                r,
+                                                assignContext?.myId,
+                                            )}
+                                        </span>
+                                    ),
+                                    finalGrade: (
+                                        <span
+                                            className={styles.score}
+                                            role="cell"
+                                        >
+                                            {finalGradeText(r.finalGrade)}
+                                            {r.locked && (
+                                                <span
+                                                    className={styles.referred}
+                                                >
+                                                    Locked
+                                                </span>
+                                            )}
+                                        </span>
+                                    ),
+                                    tag: (
+                                        <span role="cell">
+                                            <span
+                                                className={styles.tag}
+                                                style={{
+                                                    background:
+                                                        style.background,
+                                                    color: style.color,
+                                                    borderColor: style.border,
+                                                }}
+                                            >
+                                                <span
+                                                    className={styles.tagDot}
+                                                />
+                                                {tagLabel(r.tag)}
+                                            </span>
+                                        </span>
+                                    ),
+                                    track: (
+                                        <span role="cell">
+                                            {r.track ? (
+                                                <span
+                                                    className={styles.tag}
+                                                    style={{
+                                                        background: trackStyle(
+                                                            r.track,
+                                                        ).background,
+                                                        color: trackStyle(
+                                                            r.track,
+                                                        ).color,
+                                                        borderColor: trackStyle(
+                                                            r.track,
+                                                        ).border,
+                                                    }}
+                                                >
+                                                    <span
+                                                        className={
+                                                            styles.tagDot
+                                                        }
+                                                    />
+                                                    {trackLabel(r.track)}
+                                                </span>
+                                            ) : (
+                                                <span
+                                                    className={
+                                                        styles.unassigned
+                                                    }
+                                                >
+                                                    —
+                                                </span>
+                                            )}
+                                        </span>
+                                    ),
+                                    interest: (
+                                        <span
+                                            className={styles.interestCell}
+                                            role="cell"
+                                            title={interestLabel(
+                                                r.interest ?? null,
+                                            )}
+                                        >
+                                            {interestTags(r.interest).length ? (
+                                                interestTags(r.interest).map(
+                                                    (tag) => (
+                                                        <span
+                                                            key={tag}
+                                                            className={`${styles.interestTag} ${styles[`interest_${tag}`]}`}
+                                                        >
+                                                            {interestTagLabel(
+                                                                tag,
+                                                            )}
+                                                        </span>
+                                                    ),
+                                                )
+                                            ) : (
+                                                <span
+                                                    className={
+                                                        styles.unassigned
+                                                    }
+                                                >
+                                                    —
+                                                </span>
+                                            )}
+                                        </span>
+                                    ),
+                                }
                                 const content = (
                                     <>
                                         <span
@@ -1233,110 +1485,11 @@ export default function Admissions() {
                                                 />
                                             </span>
                                         </span>
-                                        <span
-                                            className={styles.school}
-                                            role="cell"
-                                        >
-                                            <Highlight
-                                                text={r.school}
-                                                query={query}
-                                            />
-                                        </span>
-                                        <span
-                                            className={
-                                                r.reviewers.length
-                                                    ? styles.reviewers
-                                                    : styles.unassigned
-                                            }
-                                            role="cell"
-                                        >
-                                            {r.reviewers.length
-                                                ? reviewerNames(r)
-                                                : "Unassigned"}
-                                        </span>
-                                        <span
-                                            className={styles.score}
-                                            role="cell"
-                                        >
-                                            {formatHumanTotal(humanScore)}
-                                        </span>
-                                        {isAdmin && (
-                                            <span
-                                                className={styles.score}
-                                                role="cell"
-                                            >
-                                                {aiScoreText(
-                                                    r,
-                                                    assignContext?.myId,
-                                                )}
-                                            </span>
-                                        )}
-                                        {isAdmin && (
-                                            <span
-                                                className={styles.score}
-                                                role="cell"
-                                            >
-                                                {finalGradeText(r.finalGrade)}
-                                                {r.locked && (
-                                                    <span
-                                                        className={
-                                                            styles.referred
-                                                        }
-                                                    >
-                                                        Locked
-                                                    </span>
-                                                )}
-                                            </span>
-                                        )}
-                                        <span role="cell">
-                                            <span
-                                                className={styles.tag}
-                                                style={{
-                                                    background:
-                                                        style.background,
-                                                    color: style.color,
-                                                    borderColor: style.border,
-                                                }}
-                                            >
-                                                <span
-                                                    className={styles.tagDot}
-                                                />
-                                                {tagLabel(r.tag)}
-                                            </span>
-                                        </span>
-                                        <span role="cell">
-                                            {r.track ? (
-                                                <span
-                                                    className={styles.tag}
-                                                    style={{
-                                                        background: trackStyle(
-                                                            r.track,
-                                                        ).background,
-                                                        color: trackStyle(
-                                                            r.track,
-                                                        ).color,
-                                                        borderColor: trackStyle(
-                                                            r.track,
-                                                        ).border,
-                                                    }}
-                                                >
-                                                    <span
-                                                        className={
-                                                            styles.tagDot
-                                                        }
-                                                    />
-                                                    {trackLabel(r.track)}
-                                                </span>
-                                            ) : (
-                                                <span
-                                                    className={
-                                                        styles.unassigned
-                                                    }
-                                                >
-                                                    —
-                                                </span>
-                                            )}
-                                        </span>
+                                        {columns.map((key) => (
+                                            <Fragment key={key}>
+                                                {cells[key]}
+                                            </Fragment>
+                                        ))}
                                     </>
                                 )
                                 const className = `${styles.gridRow} ${styles.row}`
@@ -1347,6 +1500,7 @@ export default function Admissions() {
                                         <div
                                             key={r.userId}
                                             className={`${className} ${styles.selectable} ${isSelected ? styles.selected : ""}`}
+                                            style={gridStyle}
                                             role="row"
                                         >
                                             <span
@@ -1392,6 +1546,7 @@ export default function Admissions() {
                                         key={r.userId}
                                         href={href}
                                         className={className}
+                                        style={gridStyle}
                                         role="row"
                                     >
                                         {content}
@@ -1401,6 +1556,7 @@ export default function Admissions() {
                                         key={r.userId}
                                         href={href}
                                         className={className}
+                                        style={gridStyle}
                                         role="row"
                                     >
                                         {content}

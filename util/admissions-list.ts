@@ -150,7 +150,8 @@ export function withApplicationDetails<T extends ApplicantListRow>(
 export type InterestCounts = Record<InterestFilter, number>
 
 // Counts per software/hardware interest for the rows that pass the reviewer
-// filter. Software and Hardware both include applicants who chose both.
+// filter. An applicant can count toward more than one: someone who chose both
+// with software first counts for Software and Both.
 export function interestCounts(
     rows: ApplicantListRow[],
     reviewer: Choices<ReviewerFilter>,

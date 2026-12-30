@@ -420,14 +420,22 @@ test("school, track, interest, and referral filters each accept several choices 
             school: "UIUC",
             name: "Anna Lee",
             track: "PRO_DONE",
-            interest: { software: true, hardware: false },
+            interest: {
+                software: true,
+                hardware: false,
+                firstChoice: "software",
+            },
         }),
         row({
             userId: "second",
             school: "Purdue",
             name: "Lee Davis",
             track: "PRO_NOT_DONE",
-            interest: { software: false, hardware: true },
+            interest: {
+                software: false,
+                hardware: true,
+                firstChoice: "hardware",
+            },
             referral: {
                 referred: true,
                 booster: true,
@@ -439,26 +447,38 @@ test("school, track, interest, and referral filters each accept several choices 
             userId: "differentTrack",
             name: "Lee",
             track: "GENERAL",
-            interest: { software: true, hardware: true },
+            interest: {
+                software: true,
+                hardware: true,
+                firstChoice: "software",
+            },
         }),
         row({
             userId: "otherSchool",
             name: "Lee",
             school: "UIC",
             track: "PRO_DONE",
-            interest: { software: true, hardware: false },
+            interest: {
+                software: true,
+                hardware: false,
+                firstChoice: "software",
+            },
         }),
         row({
             userId: "otherInterest",
             name: "Lee",
             track: "PRO_DONE",
-            interest: { software: false, hardware: false },
+            interest: { software: false, hardware: false, firstChoice: null },
         }),
         row({
             userId: "otherReferral",
             name: "Lee",
             track: "PRO_DONE",
-            interest: { software: true, hardware: false },
+            interest: {
+                software: true,
+                hardware: false,
+                firstChoice: "software",
+            },
             referral: {
                 referred: true,
                 booster: true,

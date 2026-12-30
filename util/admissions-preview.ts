@@ -13,6 +13,7 @@ import {
     type ReviewBoosters,
 } from "./review-rubric"
 import { APPLICANT_TRACKS } from "./applicant-tracks"
+import { applicantInterest, type ApplicantInterest } from "./applicant-interest"
 
 // Signed-in reviewer in the local preview, so the Graded mark shows there
 export const PREVIEW_MY_ID = "reviewer-001"
@@ -260,13 +261,36 @@ function withRubric(row: PreviewRow, index: number): ApplicantListRow {
     }
 }
 
+// Software only, hardware only, and both with each area first
+const PREVIEW_INTEREST_RANKS = [
+    { interestSoftware: "1", interestHardware: "0" },
+    { interestSoftware: "0", interestHardware: "1" },
+    { interestSoftware: "1", interestHardware: "2" },
+    { interestSoftware: "2", interestHardware: "1" },
+]
+
+// The registration form rank ("1" first, "2" second, "0" not chosen) for one area
+function previewRank(
+    interest: ApplicantInterest | null | undefined,
+    area: "software" | "hardware",
+): string {
+    if (!interest?.[area]) return "0"
+    return interest.firstChoice === null || interest.firstChoice === area
+        ? "1"
+        : "2"
+}
+
 export const admissionsPreviewApplicants: ApplicantListRow[] = previewRows.map(
     (row, index) => ({
         ...withRubric(row, index),
         interest:
             index % 8 === 7
                 ? null
-                : { software: index % 3 !== 1, hardware: index % 3 !== 0 },
+                : applicantInterest(
+                      PREVIEW_INTEREST_RANKS[
+                          index % PREVIEW_INTEREST_RANKS.length
+                      ],
+                  ),
         track:
             index % 8 === 7
                 ? null
@@ -339,8 +363,8 @@ export function previewReview(id: string): PreviewReview | null {
             major: "Computer Science",
             graduate: "2028",
             hackathonsParticipated: "2",
-            interestSoftware: row.interest?.software ? "2" : "0",
-            interestHardware: row.interest?.hardware ? "2" : "0",
+            interestSoftware: previewRank(row.interest, "software"),
+            interestHardware: previewRank(row.interest, "hardware"),
             application1: "A class project that tracks campus events.",
             application2: "I would make the campus map easier to search.",
             application3: "I want to meet people and ship something small.",
