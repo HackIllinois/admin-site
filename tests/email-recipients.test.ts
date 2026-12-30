@@ -13,6 +13,8 @@ import {
     groupConfirmation,
     normalizeFilter,
     sendDecisionEmail,
+    sendStandardDecisionEmail,
+    sendStandardDecisionTest,
     sendToApplicants,
     sendToNewsletter,
     splitValidEmails,
@@ -391,4 +393,86 @@ test("an outdated decision preview never falls back to a regular send", async ()
         requests.map((req) => new URL(req.url).pathname),
         ["/admission/decision-email/preview/", "/admission/decision-email/"],
     )
+})
+
+const standardPreview = {
+    count: 2,
+    invalidCount: 1,
+    version,
+    versions: [
+        {
+            id: "ADMITTED",
+            label: "Admitted",
+            count: 2,
+            subject: "You're in!",
+            html: "<p>Howdy Ada</p>",
+        },
+    ],
+}
+
+test("a standard decision test sends the previewed version to yourself", async () => {
+    await sendStandardDecisionTest(["ADMITTED"], standardPreview)
+    assert.deepEqual(
+        requests.map((req) => new URL(req.url).pathname),
+        ["/admission/decision-email/standard/test/"],
+    )
+    assert.deepEqual(await requests[0].json(), { tags: ["ADMITTED"], version })
+})
+
+test("a standard decision test with a failed version is an error", async () => {
+    sendResult = {
+        success: false,
+        successCount: 0,
+        failedCount: 1,
+        errors: ["Address suppressed"],
+    }
+    await assert.rejects(
+        sendStandardDecisionTest(["ADMITTED"], standardPreview),
+        /Address suppressed/,
+    )
+})
+
+test("a standard decision sends exactly the version that was previewed and tested", async () => {
+    const result = await sendStandardDecisionEmail(
+        ["ADMITTED"],
+        standardPreview,
+        (group) => {
+            assert.equal(requests.length, 0, "confirm before any request")
+            const text = groupConfirmation(group)
+            assert.match(text, /decision email to 2 recipients in .*Admitted/i)
+            assert.match(text, /1 invalid address/i)
+            return true
+        },
+    )
+    assert.deepEqual(result, success)
+    assert.deepEqual(
+        requests.map((req) => new URL(req.url).pathname),
+        ["/admission/decision-email/standard/"],
+    )
+    assert.deepEqual(await requests[0].json(), { tags: ["ADMITTED"], version })
+})
+
+test("a standard decision that is canceled, empty or outdated never sends again", async () => {
+    assert.equal(
+        await sendStandardDecisionEmail(
+            ["ADMITTED"],
+            standardPreview,
+            () => false,
+        ),
+        null,
+    )
+    await assert.rejects(
+        sendStandardDecisionEmail(
+            ["ADMITTED"],
+            { ...standardPreview, count: 0 },
+            () => assert.fail("should not confirm"),
+        ),
+        /no unsent.*1 invalid address/i,
+    )
+    assert.equal(requests.length, 0)
+    sendStatus = 409
+    await assert.rejects(
+        sendStandardDecisionEmail(["ADMITTED"], standardPreview, () => true),
+    )
+    assert.equal(requests.length, 1)
 })

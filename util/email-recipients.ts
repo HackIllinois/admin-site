@@ -5,6 +5,7 @@ import {
     RegistrationService,
     type ApplicantTag,
     type RecipientFilter,
+    type StandardDecisionPreview,
 } from "@/generated"
 import { handleError } from "@/util/api-client"
 import { APPLICANT_TAGS, tagLabel } from "@/util/applicant-tags"
@@ -140,6 +141,19 @@ export async function previewDecision(tags: ApplicantTag[]) {
     )
 }
 
+function requireUnsent({
+    count,
+    invalidCount,
+}: {
+    count: number
+    invalidCount: number
+}) {
+    if (!count)
+        throw new Error(
+            `There are no unsent decisions with valid addresses.${skippedAddresses(invalidCount)} No email was sent.`,
+        )
+}
+
 // The server checks the same unsent recipients again before it sends or locks anything.
 export async function sendDecisionEmail(
     tags: ApplicantTag[],
@@ -151,10 +165,7 @@ export async function sendDecisionEmail(
             "Select at least one decision tag and remove In review.",
         )
     const { count, invalidCount, version } = await previewDecision(tags)
-    if (!count)
-        throw new Error(
-            `There are no unsent decisions with valid addresses.${skippedAddresses(invalidCount)} No email was sent.`,
-        )
+    requireUnsent({ count, invalidCount })
     if (
         !confirm({
             kind: "decision",
@@ -167,6 +178,54 @@ export async function sendDecisionEmail(
     return handleError(
         await AdmissionService.postAdmissionDecisionEmail({
             body: { tags, version, ...message },
+        }),
+    )
+}
+
+/** Every version of the standard decision email these tags would send. */
+export async function previewStandardDecision(tags: ApplicantTag[]) {
+    return handleError(
+        await AdmissionService.postAdmissionDecisionEmailStandardPreview({
+            body: { tags },
+        }),
+    )
+}
+
+export async function sendStandardDecisionTest(
+    tags: ApplicantTag[],
+    { version }: StandardDecisionPreview,
+) {
+    const result = handleError(
+        await AdmissionService.postAdmissionDecisionEmailStandardTest({
+            body: { tags, version },
+        }),
+    )
+    if (!result.success)
+        throw new Error(
+            `Could not send every test email. ${result.errors.join(" ")}`,
+        )
+}
+
+// Takes the tested preview instead of fetching a new one, so the server rejects
+// the send if the recipients or their details changed after the test.
+export async function sendStandardDecisionEmail(
+    tags: ApplicantTag[],
+    { count, invalidCount, version }: StandardDecisionPreview,
+    confirm: (group: PreparedGroup) => boolean,
+) {
+    requireUnsent({ count, invalidCount })
+    if (
+        !confirm({
+            kind: "decision",
+            label: decisionLabel(tags),
+            count,
+            invalidCount,
+        })
+    )
+        return null
+    return handleError(
+        await AdmissionService.postAdmissionDecisionEmailStandard({
+            body: { tags, version },
         }),
     )
 }
