@@ -103,7 +103,7 @@ import {
     type ReferralLinkSummary,
     type ReferralSourceFilter,
 } from "@/util/referral"
-import { toggleOne, toggleRange } from "@/util/filter-select"
+import { toggleRange } from "@/util/filter-select"
 import { FilterSelect } from "@/components/FilterSelect/FilterSelect"
 import { listLinks } from "../referrals/api"
 import {
@@ -126,10 +126,8 @@ function FilterPills<T extends string>(props: {
     onChange: (values: T[]) => void
     options: { value: T; label: string; dot?: string }[]
     counts?: Record<T | "all", number>
-    // Allow only one choice at a time (no Shift-click ranges)
-    single?: boolean
 }) {
-    const { label, values, options, counts, onChange, single } = props
+    const { label, values, options, counts, onChange } = props
     const anchor = useRef<T | null>(null)
     return (
         <div role="group" aria-label={label} className={styles.filterRow}>
@@ -156,10 +154,6 @@ function FilterPills<T extends string>(props: {
                         aria-pressed={values.includes(value)}
                         className={styles.pill}
                         onClick={(event) => {
-                            if (single) {
-                                onChange(toggleOne(values, value))
-                                return
-                            }
                             const order = options.map((option) => option.value)
                             onChange(
                                 toggleRange(
@@ -916,7 +910,6 @@ export default function Admissions() {
                         onChange={(values) =>
                             changeFilters({ interest: values })
                         }
-                        single
                         options={INTEREST_FILTERS.filter(
                             (option) => option.value !== "all",
                         )}
