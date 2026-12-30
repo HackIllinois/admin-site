@@ -4,10 +4,10 @@ import { NextRequest, NextResponse } from "next/server"
 
 export async function middleware(request: NextRequest) {
     if (localPreviewEnabled()) {
-        // The local preview uses a staff account and sample data. Email tools use live lists.
+        // The local preview uses a staff account and sample data. Admin tools use live data.
         return requiresAdmin(request.nextUrl.pathname)
             ? new NextResponse(
-                  "Email tools are unavailable in the staff preview.",
+                  "This page is unavailable in the staff preview.",
                   { status: 403 },
               )
             : NextResponse.next()
@@ -46,5 +46,6 @@ export const config = {
         "/referrals/:path*",
         "/email",
         "/newsletters",
+        "/rsvp-deadlines",
     ],
 }

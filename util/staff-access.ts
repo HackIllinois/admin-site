@@ -9,7 +9,9 @@ export function hasAdminAccess(roles: readonly unknown[]) {
 }
 
 export function requiresAdmin(pathname: string) {
-    return ["/email", "/newsletters"].includes(pathname.replace(/\/$/, ""))
+    return ["/email", "/newsletters", "/rsvp-deadlines"].includes(
+        pathname.replace(/\/$/, ""),
+    )
 }
 
 export function signInUrl(currentUrl: string, provider = "google") {

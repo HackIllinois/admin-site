@@ -1,0 +1,95 @@
+@use "../constants.scss" as *;
+
+.container {
+    padding: 20px;
+
+    h1 {
+        margin: 0 0 20px;
+        color: #444;
+    }
+}
+
+.card {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 640px;
+    padding: 22px;
+    background: $surface;
+    border: 1px solid $border;
+    border-radius: $radius-card;
+    font-size: 14px;
+    color: $text;
+
+    p {
+        margin: 0;
+        line-height: 1.5;
+
+        &:empty {
+            display: none;
+        }
+    }
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    label {
+        font-weight: 600;
+    }
+
+    span {
+        font-size: 13px;
+        color: $text-muted;
+    }
+}
+
+.inputRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+
+    input {
+        @include form-field;
+        width: auto;
+        margin: 0;
+    }
+
+    button {
+        padding: 0 12px;
+        min-height: 36px;
+        border: 1px solid $border-input;
+        border-radius: $radius-control;
+        background: $surface;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        color: $text;
+        cursor: pointer;
+
+        &:hover {
+            background: $hover-bg;
+        }
+
+        &:focus-visible {
+            @include focus-ring;
+        }
+
+        &:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+    }
+}
+
+.save {
+    @include button;
+    align-self: flex-start;
+}
+
+.errorMessage {
+    color: $red;
+    font-weight: bold;
+}
