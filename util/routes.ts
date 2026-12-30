@@ -5,6 +5,7 @@ import {
     faCalendar,
     faCodeBranch,
     faEnvelope,
+    faHourglassHalf,
     faMedal,
     faPenToSquare,
     faShoppingCart,
@@ -34,6 +35,12 @@ export const routes = [
         name: "Referrals",
         staffOnly: true,
         icon: faUserPlus,
+    },
+    {
+        path: "/rsvp-deadlines",
+        group: "people" as NavGroupId,
+        name: "RSVP Deadlines",
+        icon: faHourglassHalf,
     },
     {
         path: "/notifications",

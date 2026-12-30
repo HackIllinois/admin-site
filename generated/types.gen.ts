@@ -5,7 +5,15 @@ export type AdmissionDecision = {
     status: 'TBD' | 'ACCEPTED' | 'REJECTED' | 'WAITLISTED';
     admittedPro: boolean;
     response: 'PENDING' | 'ACCEPTED' | 'DECLINED';
+    /**
+     * When the applicant accepted or declined
+     */
+    respondedAt?: string;
     emailSent: boolean;
+    /**
+     * When the last decision email was sent
+     */
+    emailSentAt?: string;
     reimbursementValue: number;
     correctProChallenge: boolean;
     proChallengeScore: number;
@@ -153,9 +161,20 @@ export type ApplicantRsvp = {
     status: 'TBD' | 'ACCEPTED' | 'REJECTED' | 'WAITLISTED';
     admittedPro: boolean;
     response: 'PENDING' | 'ACCEPTED' | 'DECLINED';
+    /**
+     * When the applicant accepted or declined
+     */
+    respondedAt?: string;
     emailSent: boolean;
     reimbursementValue: number;
     correctProChallenge: boolean;
+};
+
+export type ApplicantRsvpDetails = ApplicantRsvp & {
+    /**
+     * Last moment to accept, with a time zone. Null means there is no deadline.
+     */
+    rsvpDeadline: string | null;
 };
 
 export type ApplicantTag = 'IN_REVIEW' | 'ADMITTED' | 'ADMITTED_REIMBURSED' | 'WAITLISTED' | 'REJECTED';
@@ -347,6 +366,7 @@ export type AttendeeProfile = {
     foodWave: number;
     dietaryRestrictions: Array<string>;
     shirtSize: string;
+    githubUsername?: string;
     team: string;
     teamBadge: string;
     tier?: number;
@@ -362,6 +382,7 @@ export type AttendeeProfileCreateRequest = {
     displayName: string;
     dietaryRestrictions: Array<string>;
     shirtSize: string;
+    githubUsername?: string;
     avatarId: string;
 };
 
@@ -374,6 +395,7 @@ export type AttendeeProfileUpdateRequest = {
     displayName?: string;
     dietaryRestrictions?: Array<string>;
     shirtSize?: string;
+    githubUsername?: string;
     avatarId?: string;
 };
 
@@ -1527,6 +1549,17 @@ export type Roles = {
     roles: Array<Role>;
 };
 
+export type RsvpSettings = {
+    /**
+     * Last moment to accept, with a time zone. Null means there is no deadline.
+     */
+    priorityDeadline: string | null;
+    /**
+     * Last moment to accept, with a time zone. Null means there is no deadline.
+     */
+    regularDeadline: string | null;
+};
+
 export type ScanAttendee = {
     success: true;
     userId: UserId;
@@ -1730,11 +1763,18 @@ export type PutAdmissionAcceptErrors = {
         message: 'Profile data is required when accepting admission';
     };
     /**
-     * Not accepted so can't make a decision
+     * One of:
+     * - NotAccepted: Not accepted, or the decision wasn't emailed yet, so can't make a decision
+     * - RSVPDeadlinePassed: The RSVP deadline has passed
+     *
+     * **See examples dropdown below**
      */
     403: {
         error: 'NotAccepted';
         message: "You weren't accepted, you cannot accept/decline this decision";
+    } | {
+        error: 'RSVPDeadlinePassed';
+        message: 'The deadline to accept your spot has passed';
     };
     /**
      * One of:
@@ -2022,6 +2062,55 @@ export type PostAdmissionDecisionEmailPreviewResponses = {
 
 export type PostAdmissionDecisionEmailPreviewResponse = PostAdmissionDecisionEmailPreviewResponses[keyof PostAdmissionDecisionEmailPreviewResponses];
 
+export type PutAdmissionDeclineData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/admission/decline/';
+};
+
+export type PutAdmissionDeclineErrors = {
+    /**
+     * Not accepted, or the decision wasn't emailed yet, so can't make a decision
+     */
+    403: {
+        error: 'NotAccepted';
+        message: "You weren't accepted, you cannot accept/decline this decision";
+    };
+    /**
+     * One of:
+     * - DecisionNotFound: Couldn't find user's decision
+     * - NotFound: Couldn't find user's application
+     *
+     * **See examples dropdown below**
+     */
+    404: {
+        error: 'DecisionNotFound';
+        message: "Couldn't find your decision!";
+    } | {
+        error: 'NotFound';
+        message: "Couldn't find your registration";
+    };
+    /**
+     * Already RSVPd
+     */
+    409: {
+        error: 'AlreadyRSVPed';
+        message: "You've already RSVPed!";
+    };
+};
+
+export type PutAdmissionDeclineError = PutAdmissionDeclineErrors[keyof PutAdmissionDeclineErrors];
+
+export type PutAdmissionDeclineResponses = {
+    /**
+     * The updated decision
+     */
+    200: ApplicantRsvp;
+};
+
+export type PutAdmissionDeclineResponse = PutAdmissionDeclineResponses[keyof PutAdmissionDeclineResponses];
+
 export type PostAdmissionFinalizeData = {
     body?: never;
     path?: never;
@@ -2286,10 +2375,42 @@ export type GetAdmissionRsvpResponses = {
     /**
      * The admission rsvp information
      */
-    200: ApplicantRsvp;
+    200: ApplicantRsvpDetails;
 };
 
 export type GetAdmissionRsvpResponse = GetAdmissionRsvpResponses[keyof GetAdmissionRsvpResponses];
+
+export type GetAdmissionRsvpSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/admission/rsvp/settings/';
+};
+
+export type GetAdmissionRsvpSettingsResponses = {
+    /**
+     * The current settings
+     */
+    200: RsvpSettings;
+};
+
+export type GetAdmissionRsvpSettingsResponse = GetAdmissionRsvpSettingsResponses[keyof GetAdmissionRsvpSettingsResponses];
+
+export type PutAdmissionRsvpSettingsData = {
+    body?: RsvpSettings;
+    path?: never;
+    query?: never;
+    url: '/admission/rsvp/settings/';
+};
+
+export type PutAdmissionRsvpSettingsResponses = {
+    /**
+     * The new settings
+     */
+    200: RsvpSettings;
+};
+
+export type PutAdmissionRsvpSettingsResponse = PutAdmissionRsvpSettingsResponses[keyof PutAdmissionRsvpSettingsResponses];
 
 export type GetAdmissionRsvpStaffData = {
     body?: never;
@@ -2306,55 +2427,6 @@ export type GetAdmissionRsvpStaffResponses = {
 };
 
 export type GetAdmissionRsvpStaffResponse = GetAdmissionRsvpStaffResponses[keyof GetAdmissionRsvpStaffResponses];
-
-export type PutAdmissionRsvpByDecisionData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/admission/rsvp/{decision}/';
-};
-
-export type PutAdmissionRsvpByDecisionErrors = {
-    /**
-     * Not accepted so can't make a decision
-     */
-    403: {
-        error: 'NotAccepted';
-        message: "You weren't accepted, you cannot accept/decline this decision";
-    };
-    /**
-     * One of:
-     * - DecisionNotFound: Couldn't find user's decision
-     * - NotFound: Couldn't find user's application
-     *
-     * **See examples dropdown below**
-     */
-    404: {
-        error: 'DecisionNotFound';
-        message: "Couldn't find your decision!";
-    } | {
-        error: 'NotFound';
-        message: "Couldn't find your registration";
-    };
-    /**
-     * Already RSVPd
-     */
-    409: {
-        error: 'AlreadyRSVPed';
-        message: "You've already RSVPed!";
-    };
-};
-
-export type PutAdmissionRsvpByDecisionError = PutAdmissionRsvpByDecisionErrors[keyof PutAdmissionRsvpByDecisionErrors];
-
-export type PutAdmissionRsvpByDecisionResponses = {
-    /**
-     * The updated decision
-     */
-    200: ApplicantRsvp;
-};
-
-export type PutAdmissionRsvpByDecisionResponse = PutAdmissionRsvpByDecisionResponses[keyof PutAdmissionRsvpByDecisionResponses];
 
 export type GetAdmissionRsvpByIdData = {
     body?: never;
@@ -5069,7 +5141,7 @@ export type PutProfileData = {
 
 export type PutProfileErrors = {
     /**
-     * Couldn't find
+     * Couldn't find the profile
      */
     404: {
         error: 'NotFound';
@@ -5081,7 +5153,7 @@ export type PutProfileError = PutProfileErrors[keyof PutProfileErrors];
 
 export type PutProfileResponses = {
     /**
-     * The ranking
+     * The updated profile
      */
     200: AttendeeProfile;
 };
