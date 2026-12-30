@@ -5,6 +5,7 @@ import {
     faCalendar,
     faCodeBranch,
     faEnvelope,
+    faIdBadge,
     faMedal,
     faPenToSquare,
     faShoppingCart,
@@ -46,6 +47,13 @@ export const routes = [
         group: "event" as NavGroupId,
         name: "Events",
         icon: faCalendar,
+    },
+    {
+        path: "/staff",
+        group: "people" as NavGroupId,
+        name: "Staff",
+        staffOnly: true,
+        icon: faIdBadge,
     },
     {
         path: "/staff-shifts",

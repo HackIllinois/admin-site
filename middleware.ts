@@ -44,6 +44,7 @@ export const config = {
     matcher: [
         "/admissions/:path*",
         "/referrals/:path*",
+        "/staff/:path*",
         "/email",
         "/newsletters",
     ],

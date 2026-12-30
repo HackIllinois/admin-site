@@ -1,0 +1,175 @@
+@use "../constants.scss" as *;
+
+.page {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+
+    h1,
+    h2,
+    p {
+        margin: 0;
+    }
+
+    h1 {
+        font-size: 1.75rem;
+    }
+
+    h2 {
+        font-size: 1.15rem;
+    }
+}
+
+.card {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    padding: 20px;
+    border: 1px solid $border;
+    border-radius: $radius-card;
+    background: $surface;
+
+    @include phone {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+.cardText {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+
+    p {
+        margin-top: 4px;
+        color: $text-muted;
+    }
+}
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 20px;
+    margin-bottom: 12px;
+}
+
+.years {
+    display: flex;
+    align-items: center;
+}
+
+.count {
+    flex: 1;
+    color: $text-muted;
+}
+
+.pageError {
+    margin-bottom: 12px;
+}
+
+.table {
+    background: $surface;
+
+    :global(.MuiDataGrid-cell) {
+        display: flex;
+        align-items: center;
+    }
+}
+
+// Lets the fields scroll while the heading and buttons stay in view
+.form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+
+    h3 {
+        margin: 0 0 14px;
+        font-size: 1rem;
+    }
+}
+
+.accountPicker {
+    margin-bottom: 24px;
+}
+
+.fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 16px;
+
+    @include phone {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.wide {
+    grid-column: 1 / -1;
+}
+
+.fileField {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 16px 0 28px;
+    padding: 14px 16px;
+    border: 1px solid $border;
+    border-radius: $radius-control;
+
+    > label {
+        flex-shrink: 0;
+    }
+
+    p {
+        margin: 4px 0 0;
+        color: $text-muted;
+        font-size: 0.875rem;
+    }
+
+    &:last-child {
+        margin-bottom: 0;
+    }
+}
+
+.fileText {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.cropArea {
+    position: relative;
+    height: min(360px, 50vh);
+    margin-bottom: 12px;
+    background: $text;
+}
+
+.cropHint {
+    margin: 0;
+    color: $text-muted;
+    font-size: 0.875rem;
+}
+
+.fileStatus {
+    margin-left: 10px;
+    color: $text-muted;
+}
+
+.fileField .problem {
+    color: $red;
+}
+
+// Hidden visually, but still reachable with the keyboard
+.hiddenInput {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.formError {
+    margin: 12px 24px 0;
+}
