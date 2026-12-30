@@ -2,7 +2,13 @@
 
 import { Skeleton } from "@mui/material"
 import Link from "next/link"
-import { useEffect, useMemo, useRef, useState } from "react"
+import {
+    type MouseEvent as ReactMouseEvent,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react"
 import {
     AdmissionService,
     AuthService,
@@ -1343,6 +1349,14 @@ export default function Admissions() {
                                 const href = `/admissions/review?id=${encodeURIComponent(r.userId)}`
                                 if (canAssign) {
                                     const isSelected = selected.has(r.userId)
+                                    const selectable =
+                                        !busy && canAssignApplicant(r)
+                                    // Stop Shift-click from selecting text
+                                    const noShiftTextSelect = (
+                                        e: ReactMouseEvent,
+                                    ) => {
+                                        if (e.shiftKey) e.preventDefault()
+                                    }
                                     return (
                                         <div
                                             key={r.userId}
@@ -1351,16 +1365,27 @@ export default function Admissions() {
                                         >
                                             <span
                                                 role="cell"
-                                                className={styles.checkCell}
+                                                className={`${styles.checkCell} ${styles.checkHitArea}`}
+                                                title="Click to select. Shift-click another row to select everything in between."
+                                                onMouseDown={noShiftTextSelect}
+                                                // Clicks next to the small box count too
+                                                onClick={(e) => {
+                                                    if (
+                                                        e.target ===
+                                                            e.currentTarget &&
+                                                        selectable
+                                                    )
+                                                        toggleRow(
+                                                            r.userId,
+                                                            e.shiftKey,
+                                                        )
+                                                }}
                                             >
                                                 <input
                                                     type="checkbox"
                                                     aria-label={`Select ${r.name}`}
                                                     checked={isSelected}
-                                                    disabled={
-                                                        busy ||
-                                                        !canAssignApplicant(r)
-                                                    }
+                                                    disabled={!selectable}
                                                     onChange={(event) =>
                                                         toggleRow(
                                                             r.userId,
@@ -1371,16 +1396,22 @@ export default function Admissions() {
                                                                     .shiftKey,
                                                         )
                                                     }
-                                                    // Stop Shift-click from selecting text
-                                                    onMouseDown={(e) => {
-                                                        if (e.shiftKey)
-                                                            e.preventDefault()
-                                                    }}
                                                 />
                                             </span>
                                             <Link
                                                 href={href}
                                                 className={styles.rowLink}
+                                                onMouseDown={noShiftTextSelect}
+                                                // Shift-click selects a range instead of opening a new window
+                                                onClick={(e) => {
+                                                    if (!e.shiftKey) return
+                                                    e.preventDefault()
+                                                    if (selectable)
+                                                        toggleRow(
+                                                            r.userId,
+                                                            true,
+                                                        )
+                                                }}
                                             >
                                                 {content}
                                             </Link>

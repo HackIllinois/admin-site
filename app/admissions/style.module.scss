@@ -436,6 +436,14 @@
     }
 }
 
+// Stretch the row checkbox's click area over the row's left padding and height
+.checkHitArea {
+    align-self: stretch;
+    margin: -12px 0 -12px -20px;
+    padding: 12px 0 12px 20px;
+    cursor: pointer;
+}
+
 // The link covers every cell after the checkbox and keeps the row's columns
 .rowLink {
     grid-column: 2 / -1;
