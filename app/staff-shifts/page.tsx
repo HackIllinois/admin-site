@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react"
 import Loading from "@/components/Loading"
 import Unauthorized from "@/components/Unauthorized/Unauthorized"
-import { Event, EventService, StaffService } from "@/generated"
+import { Event, EventService } from "@/generated"
 import { authenticate, handleError, useRoles } from "@/util/api-client"
 import { client } from "@/generated/client.gen"
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
@@ -41,7 +41,7 @@ import {
     GridToolbarFilterButton,
 } from "@mui/x-data-grid"
 
-type TabValue = "shifts" | "assignments" | "bulkAssignments" | "staffInfo"
+type TabValue = "shifts" | "assignments" | "bulkAssignments"
 
 type ShiftRow = Event & {
     id: string
@@ -60,23 +60,6 @@ type ShiftCandidateUser = {
     userId: string
     name: string
     email: string
-}
-
-type StaffInfoRow = {
-    id: string
-    staffId: string
-    userId: string
-    firstName: string
-    lastName: string
-    title: string
-    team?: string
-    email: string
-    staffEmail: string
-    school: string
-    major: string
-    education: string
-    graduate: string
-    isActive?: boolean
 }
 
 type ShiftAssignment = {
@@ -156,7 +139,6 @@ export default function StaffShiftsPage() {
 
     const [shiftRows, setShiftRows] = useState<ShiftRow[]>([])
     const [staffUsers, setStaffUsers] = useState<StaffUser[]>([])
-    const [staffInfoRows, setStaffInfoRows] = useState<StaffInfoRow[]>([])
     const [shiftAssignments, setShiftAssignments] = useState<ShiftAssignment[]>(
         [],
     )
@@ -176,23 +158,6 @@ export default function StaffShiftsPage() {
     const [bulkSelectedUserIds, setBulkSelectedUserIds] = useState<string[]>([])
     const [bulkBaseUserIds, setBulkBaseUserIds] = useState<string[]>([])
     const [savingBulkAssignment, setSavingBulkAssignment] = useState(false)
-
-    const [staffInfoModalOpen, setStaffInfoModalOpen] = useState(false)
-    const [editingStaffInfoId, setEditingStaffInfoId] = useState<string | null>(
-        null,
-    )
-    const [staffInfoFirstName, setStaffInfoFirstName] = useState("")
-    const [staffInfoLastName, setStaffInfoLastName] = useState("")
-    const [staffInfoTitle, setStaffInfoTitle] = useState("")
-    const [staffInfoTeam, setStaffInfoTeam] = useState("")
-    const [staffInfoEmail, setStaffInfoEmail] = useState("")
-    const [staffInfoStaffEmail, setStaffInfoStaffEmail] = useState("")
-    const [staffInfoSchool, setStaffInfoSchool] = useState("")
-    const [staffInfoMajor, setStaffInfoMajor] = useState("")
-    const [staffInfoEducation, setStaffInfoEducation] = useState("")
-    const [staffInfoGraduate, setStaffInfoGraduate] = useState("")
-    const [staffInfoIsActive, setStaffInfoIsActive] = useState(true)
-    const [savingStaffInfo, setSavingStaffInfo] = useState(false)
 
     const isAdmin = roles.includes("ADMIN")
 
@@ -260,43 +225,6 @@ export default function StaffShiftsPage() {
         setShiftRows(shifts)
     }, [])
 
-    const refreshStaffInfo = useCallback(async () => {
-        const response = await StaffService.getStaffInfo().then(handleError)
-
-        const infoRows = response.staffInfo
-            .slice()
-            .sort((a, b) =>
-                `${a.firstName} ${a.lastName}`.localeCompare(
-                    `${b.firstName} ${b.lastName}`,
-                ),
-            )
-            .map((staff) => {
-                const unknownStaff = staff as Record<string, unknown>
-                const staffId = String(unknownStaff._id ?? staff.userId)
-                return {
-                    id: staffId,
-                    staffId,
-                    userId: staff.userId,
-                    firstName: staff.firstName,
-                    lastName: staff.lastName,
-                    title: staff.title,
-                    team: staff.team,
-                    email: staff.email,
-                    staffEmail: staff.staffEmail,
-                    school: staff.school,
-                    major: staff.major,
-                    education: staff.education,
-                    graduate: staff.graduate,
-                    isActive:
-                        typeof staff.isActive === "boolean"
-                            ? staff.isActive
-                            : true,
-                }
-            })
-
-        setStaffInfoRows(infoRows)
-    }, [])
-
     const refreshStaffCandidates = useCallback(async () => {
         const response = await apiRequest<{ users: ShiftCandidateUser[] }>(
             "/staff/shift/candidates/",
@@ -324,19 +252,13 @@ export default function StaffShiftsPage() {
         try {
             await Promise.all([
                 refreshShifts(),
-                refreshStaffInfo(),
                 refreshStaffCandidates(),
                 refreshAssignments(),
             ])
         } finally {
             setLoading(false)
         }
-    }, [
-        refreshAssignments,
-        refreshShifts,
-        refreshStaffCandidates,
-        refreshStaffInfo,
-    ])
+    }, [refreshAssignments, refreshShifts, refreshStaffCandidates])
 
     useEffect(() => {
         refreshAll()
@@ -513,130 +435,6 @@ export default function StaffShiftsPage() {
             }
         },
         [refreshAssignments, selectedStaffUserId, updateShiftAssignment],
-    )
-
-    const openCreateStaffInfoModal = useCallback(() => {
-        setEditingStaffInfoId(null)
-        setStaffInfoFirstName("")
-        setStaffInfoLastName("")
-        setStaffInfoTitle("")
-        setStaffInfoTeam("")
-        setStaffInfoEmail("")
-        setStaffInfoStaffEmail("")
-        setStaffInfoSchool("")
-        setStaffInfoMajor("")
-        setStaffInfoEducation("")
-        setStaffInfoGraduate("")
-        setStaffInfoIsActive(true)
-        setStaffInfoModalOpen(true)
-    }, [])
-
-    const openEditStaffInfoModal = useCallback((row: StaffInfoRow) => {
-        setEditingStaffInfoId(row.staffId)
-        setStaffInfoFirstName(row.firstName)
-        setStaffInfoLastName(row.lastName)
-        setStaffInfoTitle(row.title)
-        setStaffInfoTeam(row.team ?? "")
-        setStaffInfoEmail(row.email)
-        setStaffInfoStaffEmail(row.staffEmail)
-        setStaffInfoSchool(row.school)
-        setStaffInfoMajor(row.major)
-        setStaffInfoEducation(row.education)
-        setStaffInfoGraduate(row.graduate)
-        setStaffInfoIsActive(Boolean(row.isActive))
-        setStaffInfoModalOpen(true)
-    }, [])
-
-    const closeStaffInfoModal = useCallback(() => {
-        if (savingStaffInfo) return
-        setStaffInfoModalOpen(false)
-    }, [savingStaffInfo])
-
-    const handleSaveStaffInfo = useCallback(async () => {
-        const payload = {
-            firstName: staffInfoFirstName.trim(),
-            lastName: staffInfoLastName.trim(),
-            title: staffInfoTitle.trim(),
-            team: staffInfoTeam.trim() || undefined,
-            email: staffInfoEmail.trim(),
-            staffEmail: staffInfoStaffEmail.trim(),
-            school: staffInfoSchool.trim(),
-            major: staffInfoMajor.trim(),
-            education: staffInfoEducation.trim(),
-            graduate: staffInfoGraduate.trim(),
-            isActive: staffInfoIsActive,
-        }
-
-        if (!payload.firstName || !payload.lastName || !payload.title) {
-            alert("First name, last name, and title are required.")
-            return
-        }
-        if (!payload.email || !payload.staffEmail) {
-            alert("Email and staff email are required.")
-            return
-        }
-        if (
-            !payload.school ||
-            !payload.major ||
-            !payload.education ||
-            !payload.graduate
-        ) {
-            alert("School, major, education, and graduate are required.")
-            return
-        }
-
-        setSavingStaffInfo(true)
-        try {
-            if (editingStaffInfoId) {
-                await StaffService.putStaffInfo({
-                    body: {
-                        staffId: editingStaffInfoId,
-                        ...payload,
-                    },
-                }).then(handleError)
-            } else {
-                await StaffService.postStaffInfo({
-                    body: payload,
-                }).then(handleError)
-            }
-            await refreshStaffInfo()
-            setStaffInfoModalOpen(false)
-        } finally {
-            setSavingStaffInfo(false)
-        }
-    }, [
-        editingStaffInfoId,
-        refreshStaffInfo,
-        staffInfoEducation,
-        staffInfoEmail,
-        staffInfoFirstName,
-        staffInfoGraduate,
-        staffInfoIsActive,
-        staffInfoLastName,
-        staffInfoMajor,
-        staffInfoSchool,
-        staffInfoStaffEmail,
-        staffInfoTeam,
-        staffInfoTitle,
-    ])
-
-    const handleDeleteStaffInfo = useCallback(
-        async (row: StaffInfoRow) => {
-            if (!row.staffId || row.staffId === row.userId) {
-                alert("Unable to delete this row: missing staff profile id.")
-                return
-            }
-            const confirmed = confirm(
-                `Delete staff profile for ${row.firstName} ${row.lastName}?`,
-            )
-            if (!confirmed) return
-
-            await StaffService.deleteStaffInfo({
-                body: { staffId: row.staffId },
-            }).then(handleError)
-            await refreshStaffInfo()
-        },
-        [refreshStaffInfo],
     )
 
     const shiftColumns = useMemo<GridColDef<ShiftRow>[]>(
@@ -905,55 +703,6 @@ export default function StaffShiftsPage() {
         ],
     )
 
-    const staffInfoColumns = useMemo<GridColDef<StaffInfoRow>[]>(
-        () => [
-            { field: "firstName", headerName: "First Name", minWidth: 140 },
-            { field: "lastName", headerName: "Last Name", minWidth: 140 },
-            { field: "title", headerName: "Title", minWidth: 180, flex: 1 },
-            { field: "team", headerName: "Team", minWidth: 140 },
-            {
-                field: "staffEmail",
-                headerName: "Staff Email",
-                minWidth: 240,
-                flex: 1,
-            },
-            { field: "email", headerName: "Email", minWidth: 240, flex: 1 },
-            { field: "school", headerName: "School", minWidth: 180 },
-            { field: "major", headerName: "Major", minWidth: 140 },
-            { field: "education", headerName: "Education", minWidth: 140 },
-            { field: "graduate", headerName: "Graduate", minWidth: 120 },
-            {
-                field: "isActive",
-                headerName: "Active",
-                minWidth: 90,
-                type: "boolean",
-            },
-            {
-                field: "actions",
-                type: "actions",
-                headerName: "",
-                width: 120,
-                getActions: ({ row }) => [
-                    <GridActionsCellItem
-                        key={`${row.id}-edit`}
-                        icon={<EditIcon />}
-                        label="Edit staff"
-                        onClick={() => openEditStaffInfoModal(row)}
-                        color="inherit"
-                    />,
-                    <GridActionsCellItem
-                        key={`${row.id}-delete`}
-                        icon={<DeleteIcon />}
-                        label="Delete staff"
-                        onClick={() => handleDeleteStaffInfo(row)}
-                        color="inherit"
-                    />,
-                ],
-            },
-        ],
-        [handleDeleteStaffInfo, openEditStaffInfoModal],
-    )
-
     if (roles.length === 0 || loading) {
         return <Loading />
     }
@@ -976,9 +725,7 @@ export default function StaffShiftsPage() {
                             ? 0
                             : activeTab === "assignments"
                               ? 1
-                              : activeTab === "bulkAssignments"
-                                ? 2
-                                : 3
+                              : 2
                     }
                     onChange={(_, idx) =>
                         setActiveTab(
@@ -986,26 +733,19 @@ export default function StaffShiftsPage() {
                                 ? "shifts"
                                 : idx === 1
                                   ? "assignments"
-                                  : idx === 2
-                                    ? "bulkAssignments"
-                                    : "staffInfo",
+                                  : "bulkAssignments",
                         )
                     }
                 >
                     <Tab label="Staff Shifts" />
                     <Tab label="Assign Staff" />
                     <Tab label="Bulk Assign Shifts" />
-                    <Tab label="Staff Info" />
                 </Tabs>
 
                 <Box display="flex" gap={1}>
-                    {(activeTab === "shifts" || activeTab === "staffInfo") && (
+                    {activeTab === "shifts" && (
                         <IconButton
-                            onClick={
-                                activeTab === "shifts"
-                                    ? openCreateShiftModal
-                                    : openCreateStaffInfoModal
-                            }
+                            onClick={openCreateShiftModal}
                             aria-label="Create"
                         >
                             <FontAwesomeIcon icon={faPlus} />
@@ -1083,7 +823,7 @@ export default function StaffShiftsPage() {
                         }}
                     />
                 </Box>
-            ) : activeTab === "bulkAssignments" ? (
+            ) : (
                 <Box
                     sx={{
                         display: "flex",
@@ -1208,16 +948,6 @@ export default function StaffShiftsPage() {
                         </Button>
                     </Box>
                 </Box>
-            ) : (
-                <DataGrid
-                    autoHeight
-                    rows={staffInfoRows}
-                    columns={staffInfoColumns}
-                    sx={{ fontFamily: "Montserrat" }}
-                    slots={{
-                        toolbar: () => <GridToolbar refresh={refreshAll} />,
-                    }}
-                />
             )}
 
             <Dialog
@@ -1289,143 +1019,6 @@ export default function StaffShiftsPage() {
                         onClick={handleSaveShift}
                         variant="contained"
                         disabled={savingShift}
-                    >
-                        Save
-                    </Button>
-                </DialogActions>
-            </Dialog>
-
-            <Dialog
-                open={staffInfoModalOpen}
-                onClose={closeStaffInfoModal}
-                fullWidth
-                maxWidth="sm"
-            >
-                <DialogTitle>
-                    {editingStaffInfoId
-                        ? "Edit Staff Info"
-                        : "Create Staff Info"}
-                </DialogTitle>
-                <DialogContent>
-                    <TextField
-                        autoFocus
-                        margin="dense"
-                        label="First Name"
-                        fullWidth
-                        value={staffInfoFirstName}
-                        onChange={(event) =>
-                            setStaffInfoFirstName(event.target.value)
-                        }
-                    />
-                    <TextField
-                        margin="dense"
-                        label="Last Name"
-                        fullWidth
-                        value={staffInfoLastName}
-                        onChange={(event) =>
-                            setStaffInfoLastName(event.target.value)
-                        }
-                    />
-                    <TextField
-                        margin="dense"
-                        label="Title"
-                        fullWidth
-                        value={staffInfoTitle}
-                        onChange={(event) =>
-                            setStaffInfoTitle(event.target.value)
-                        }
-                    />
-                    <TextField
-                        margin="dense"
-                        label="Team"
-                        fullWidth
-                        value={staffInfoTeam}
-                        onChange={(event) =>
-                            setStaffInfoTeam(event.target.value)
-                        }
-                    />
-                    <TextField
-                        margin="dense"
-                        label="Email"
-                        fullWidth
-                        value={staffInfoEmail}
-                        onChange={(event) =>
-                            setStaffInfoEmail(event.target.value)
-                        }
-                    />
-                    <TextField
-                        margin="dense"
-                        label="Staff Email"
-                        fullWidth
-                        value={staffInfoStaffEmail}
-                        onChange={(event) =>
-                            setStaffInfoStaffEmail(event.target.value)
-                        }
-                    />
-                    <TextField
-                        margin="dense"
-                        label="School"
-                        fullWidth
-                        value={staffInfoSchool}
-                        onChange={(event) =>
-                            setStaffInfoSchool(event.target.value)
-                        }
-                    />
-                    <TextField
-                        margin="dense"
-                        label="Major"
-                        fullWidth
-                        value={staffInfoMajor}
-                        onChange={(event) =>
-                            setStaffInfoMajor(event.target.value)
-                        }
-                    />
-                    <TextField
-                        margin="dense"
-                        label="Education"
-                        fullWidth
-                        value={staffInfoEducation}
-                        onChange={(event) =>
-                            setStaffInfoEducation(event.target.value)
-                        }
-                    />
-                    <TextField
-                        margin="dense"
-                        label="Graduate"
-                        fullWidth
-                        value={staffInfoGraduate}
-                        onChange={(event) =>
-                            setStaffInfoGraduate(event.target.value)
-                        }
-                    />
-                    <FormControl fullWidth margin="dense">
-                        <InputLabel id="staff-active-label">Active</InputLabel>
-                        <Select
-                            labelId="staff-active-label"
-                            label="Active"
-                            value={staffInfoIsActive ? "true" : "false"}
-                            onChange={(event) =>
-                                setStaffInfoIsActive(
-                                    event.target.value === "true",
-                                )
-                            }
-                        >
-                            <MenuItem value="true">Active</MenuItem>
-                            <MenuItem value="false">Inactive</MenuItem>
-                        </Select>
-                    </FormControl>
-                </DialogContent>
-                <DialogActions>
-                    <Button
-                        onClick={closeStaffInfoModal}
-                        disabled={savingStaffInfo}
-                    >
-                        Cancel
-                    </Button>
-                    <Button
-                        onClick={handleSaveStaffInfo}
-                        variant="contained"
-                        disabled={savingStaffInfo}
                     >
                         Save
                     </Button>

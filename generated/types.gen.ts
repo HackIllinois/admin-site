@@ -1139,6 +1139,32 @@ export type ProfileLeaderboardQueryLimit = number;
  */
 export type Provider = 'github' | 'google' | 'sponsor';
 
+export type PublicStaffInfo = {
+    /**
+     * The event year this profile is for
+     */
+    year: number;
+    isLead: boolean;
+    /**
+     * A single emoji
+     */
+    emoji: string;
+    /**
+     * From `POST /staff/profile-picture/upload/`
+     */
+    profilePictureId: string;
+    funFact: string;
+    team: 'Co-Directors' | 'Systems' | 'Experience' | 'Design' | 'Marketing' | 'Outreach';
+    /**
+     * The custom title, or one based on the team and lead status
+     */
+    title: string;
+    /**
+     * The display name, or the first and last name if unset
+     */
+    name: string;
+};
+
 /**
  * A user's QR code
  */
@@ -1465,6 +1491,10 @@ export type ResumeBookEntry = {
     graduate: string;
     pro?: boolean;
     title?: string;
+    /**
+     * Only on staff. Download their resume with this id instead of the user id.
+     */
+    resumeId?: string;
 };
 
 export type ResumeBookFilter = {
@@ -1555,6 +1585,20 @@ export type ScanEventRequest = {
     eventId: EventId;
 };
 
+export type Season = {
+    /**
+     * The year of the event
+     */
+    year: number;
+};
+
+export type SeasonList = {
+    /**
+     * Newest first
+     */
+    years: Array<number>;
+};
+
 /**
  * Prefix for seeded user ids. Must start with github so ids match the provider format.
  */
@@ -1624,12 +1668,162 @@ export type SponsorLoginRequest = {
     code: string;
 };
 
+export type StaffCareerProfile = {
+    userId: UserId;
+    email: string;
+    /**
+     * Shown to sponsors
+     */
+    firstName: string;
+    /**
+     * Shown to sponsors
+     */
+    lastName: string;
+    school: string;
+    education: string;
+    major: string;
+    graduate: string;
+    /**
+     * From `POST /staff/resume/upload/`, or N/A for past staff without one
+     */
+    resumeId: string | 'N/A';
+    /**
+     * The custom title, or one based on the team and lead status
+     */
+    title: string;
+};
+
+export type StaffInfo = {
+    /**
+     * Shown to sponsors
+     */
+    firstName: string;
+    /**
+     * Shown to sponsors
+     */
+    lastName: string;
+    /**
+     * Full name for the public team page. Defaults to the first and last name.
+     */
+    displayName?: string;
+    /**
+     * Only needed to replace the title calculated from the team and lead status
+     */
+    title?: string;
+    /**
+     * Missing until an admin assigns one
+     */
+    team?: 'Co-Directors' | 'Systems' | 'Experience' | 'Design' | 'Marketing' | 'Outreach';
+    isLead: boolean;
+    /**
+     * A single emoji
+     */
+    emoji: string;
+    /**
+     * From `POST /staff/profile-picture/upload/`
+     */
+    profilePictureId: string;
+    /**
+     * From `POST /staff/resume/upload/`, or N/A for past staff without one
+     */
+    resumeId: string | 'N/A';
+    funFact: string;
+    email: string;
+    school: string;
+    major: string;
+    education: string;
+    graduate: string;
+    userId: UserId;
+    /**
+     * The event year this profile is for
+     */
+    year: number;
+};
+
+export type StaffProfileRequest = {
+    /**
+     * Shown to sponsors
+     */
+    firstName: string;
+    /**
+     * Shown to sponsors
+     */
+    lastName: string;
+    /**
+     * Full name for the public team page. Defaults to the first and last name.
+     */
+    displayName?: string;
+    /**
+     * Only needed to replace the title calculated from the team and lead status
+     */
+    title?: string;
+    team: 'Co-Directors' | 'Systems' | 'Experience' | 'Design' | 'Marketing' | 'Outreach';
+    isLead: boolean;
+    /**
+     * A single emoji
+     */
+    emoji: string;
+    /**
+     * From `POST /staff/profile-picture/upload/`
+     */
+    profilePictureId: string;
+    /**
+     * From `POST /staff/resume/upload/`, or N/A for past staff without one
+     */
+    resumeId: string | 'N/A';
+    funFact: string;
+    email: string;
+    school: string;
+    major: string;
+    education: string;
+    graduate: string;
+};
+
+export type StaffSelfProfileRequest = {
+    /**
+     * Shown to sponsors
+     */
+    firstName: string;
+    /**
+     * Shown to sponsors
+     */
+    lastName: string;
+    /**
+     * Full name for the public team page. Defaults to the first and last name.
+     */
+    displayName?: string;
+    /**
+     * A single emoji
+     */
+    emoji: string;
+    /**
+     * From `POST /staff/profile-picture/upload/`
+     */
+    profilePictureId: string;
+    /**
+     * From `POST /staff/resume/upload/`
+     */
+    resumeId: string;
+    funFact: string;
+    email: string;
+    school: string;
+    major: string;
+    education: string;
+    graduate: string;
+};
+
 /**
- * Represents a team within the organization.
+ * POST the file as multipart form data to url, with every field and then the file
  */
-export type StaffTeam = {
-    id?: string;
-    name: string;
+export type StaffUpload = {
+    /**
+     * The id to save in the staff profile once the file is uploaded
+     */
+    id: string;
+    url: string;
+    fields: {
+        [key: string]: string;
+    };
 };
 
 export type StatisticLog = {
@@ -6139,6 +6333,66 @@ export type GetResumeUploadResponses = {
 
 export type GetResumeUploadResponse = GetResumeUploadResponses[keyof GetResumeUploadResponses];
 
+export type GetSeasonData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/season/';
+};
+
+export type GetSeasonResponses = {
+    /**
+     * The current season
+     */
+    200: Season;
+};
+
+export type GetSeasonResponse = GetSeasonResponses[keyof GetSeasonResponses];
+
+export type PutSeasonData = {
+    body?: Season;
+    path?: never;
+    query?: never;
+    url: '/season/';
+};
+
+export type PutSeasonErrors = {
+    /**
+     * The season would skip a year
+     */
+    400: {
+        error: 'SeasonSkipsYear';
+        message: 'The season can only move forward or back one year at a time';
+    };
+};
+
+export type PutSeasonError = PutSeasonErrors[keyof PutSeasonErrors];
+
+export type PutSeasonResponses = {
+    /**
+     * The new season
+     */
+    200: Season;
+};
+
+export type PutSeasonResponse = PutSeasonResponses[keyof PutSeasonResponses];
+
+export type GetSeasonAllData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/season/all/';
+};
+
+export type GetSeasonAllResponses = {
+    /**
+     * The years of all seasons
+     */
+    200: SeasonList;
+};
+
+export type GetSeasonAllResponse = GetSeasonAllResponses[keyof GetSeasonAllResponses];
+
 export type GetShopData = {
     body?: never;
     path?: never;
@@ -6576,151 +6830,26 @@ export type PostSponsorResumebookByPageResponses = {
 
 export type PostSponsorResumebookByPageResponse = PostSponsorResumebookByPageResponses[keyof PostSponsorResumebookByPageResponses];
 
-export type GetStaffTeamData = {
+export type GetStaffData = {
     body?: never;
     path?: never;
-    query?: never;
-    url: '/staff-team/';
-};
-
-export type GetStaffTeamResponses = {
-    /**
-     * List of all teams
-     */
-    200: Array<StaffTeam>;
-};
-
-export type GetStaffTeamResponse = GetStaffTeamResponses[keyof GetStaffTeamResponses];
-
-export type PostStaffTeamData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/staff-team/';
-};
-
-export type PostStaffTeamResponses = {
-    /**
-     * The created team
-     */
-    201: StaffTeam;
-};
-
-export type PostStaffTeamResponse = PostStaffTeamResponses[keyof PostStaffTeamResponses];
-
-export type DeleteStaffTeamByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/staff-team/{id}/';
-};
-
-export type DeleteStaffTeamByIdErrors = {
-    /**
-     * Could not find the team
-     */
-    404: {
-        error: 'NotFound';
-        message: 'Failed to find team';
-    };
-};
-
-export type DeleteStaffTeamByIdError = DeleteStaffTeamByIdErrors[keyof DeleteStaffTeamByIdErrors];
-
-export type DeleteStaffTeamByIdResponses = {
-    /**
-     * Empty response
-     */
-    204: {
-        [key: string]: unknown;
-    };
-};
-
-export type DeleteStaffTeamByIdResponse = DeleteStaffTeamByIdResponses[keyof DeleteStaffTeamByIdResponses];
-
-export type GetStaffTeamByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/staff-team/{id}/';
-};
-
-export type GetStaffTeamByIdErrors = {
-    /**
-     * Could not find the team
-     */
-    404: {
-        error: 'NotFound';
-        message: 'Failed to find team';
-    };
-};
-
-export type GetStaffTeamByIdError = GetStaffTeamByIdErrors[keyof GetStaffTeamByIdErrors];
-
-export type GetStaffTeamByIdResponses = {
-    /**
-     * Team and its staff members
-     */
-    200: {
-        team: StaffTeam;
+    query?: {
         /**
-         * List of staff in the team
+         * The event year to use. Defaults to the current season.
          */
-        staff: Array<{
-            firstName: string;
-            lastName: string;
-            title: string;
-            team?: string;
-            emoji?: string;
-            profilePictureUrl?: string;
-            quote?: string;
-            isActive?: boolean;
-            email: string;
-            staffEmail: string;
-            school: string;
-            major: string;
-            education: string;
-            graduate: string;
-            userId: UserId;
-        }>;
+        year?: number;
     };
+    url: '/staff/';
 };
 
-export type GetStaffTeamByIdResponse = GetStaffTeamByIdResponses[keyof GetStaffTeamByIdResponses];
-
-export type PutStaffTeamByIdData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/staff-team/{id}/';
-};
-
-export type PutStaffTeamByIdErrors = {
+export type GetStaffResponses = {
     /**
-     * Could not find the team
+     * The staff records
      */
-    404: {
-        error: 'NotFound';
-        message: 'Failed to find team';
-    };
+    200: Array<StaffInfo>;
 };
 
-export type PutStaffTeamByIdError = PutStaffTeamByIdErrors[keyof PutStaffTeamByIdErrors];
-
-export type PutStaffTeamByIdResponses = {
-    /**
-     * Updated team
-     */
-    200: StaffTeam;
-};
-
-export type PutStaffTeamByIdResponse = PutStaffTeamByIdResponses[keyof PutStaffTeamByIdResponses];
+export type GetStaffResponse = GetStaffResponses[keyof GetStaffResponses];
 
 export type PostStaffAttendanceData = {
     body?: {
@@ -6761,144 +6890,55 @@ export type PostStaffAttendanceResponses = {
 
 export type PostStaffAttendanceResponse = PostStaffAttendanceResponses[keyof PostStaffAttendanceResponses];
 
-export type DeleteStaffInfoData = {
-    body?: {
-        staffId: string;
-    };
+export type GetStaffCareerProfileData = {
+    body?: never;
     path?: never;
     query?: never;
-    url: '/staff/info/';
+    url: '/staff/career-profile/';
 };
 
-export type DeleteStaffInfoErrors = {
+export type GetStaffCareerProfileResponses = {
     /**
-     * Staff member not found
+     * Career profiles of this year's staff
      */
-    404: {
-        error: 'StaffNotFound';
-        message: 'The specified staff member was not found';
-    };
+    200: Array<StaffCareerProfile>;
 };
 
-export type DeleteStaffInfoError = DeleteStaffInfoErrors[keyof DeleteStaffInfoErrors];
-
-export type DeleteStaffInfoResponses = {
-    /**
-     * Staff member deleted successfully
-     */
-    200: {
-        success: true;
-    };
-};
-
-export type DeleteStaffInfoResponse = DeleteStaffInfoResponses[keyof DeleteStaffInfoResponses];
+export type GetStaffCareerProfileResponse = GetStaffCareerProfileResponses[keyof GetStaffCareerProfileResponses];
 
 export type GetStaffInfoData = {
     body?: never;
     path?: never;
-    query?: never;
+    query: {
+        /**
+         * The event year to get the team of
+         */
+        year: number;
+    };
     url: '/staff/info/';
 };
 
 export type GetStaffInfoResponses = {
     /**
-     * Active staff information
+     * Staff information
      */
     200: {
-        staffInfo: Array<{
-            firstName: string;
-            lastName: string;
-            title: string;
-            team?: string;
-            emoji?: string;
-            profilePictureUrl?: string;
-            quote?: string;
-            isActive?: boolean;
-            email: string;
-            staffEmail: string;
-            school: string;
-            major: string;
-            education: string;
-            graduate: string;
-            userId: UserId;
-        }>;
+        staffInfo: Array<PublicStaffInfo>;
     };
 };
 
 export type GetStaffInfoResponse = GetStaffInfoResponses[keyof GetStaffInfoResponses];
 
-export type PostStaffInfoData = {
-    body?: {
-        firstName: string;
-        lastName: string;
-        title: string;
-        team?: string;
-        emoji?: string;
-        profilePictureUrl?: string;
-        quote?: string;
-        isActive?: boolean;
-        email: string;
-        staffEmail: string;
-        school: string;
-        major: string;
-        education: string;
-        graduate: string;
-    };
+export type GetStaffMeData = {
+    body?: never;
     path?: never;
     query?: never;
-    url: '/staff/info/';
+    url: '/staff/me/';
 };
 
-export type PostStaffInfoErrors = {
+export type GetStaffMeErrors = {
     /**
-     * No account found for the provided email
-     */
-    400: {
-        error: 'StaffEmailNotFound';
-        message: 'No account found for this email, the staff member must sign in with their staff email first';
-    };
-};
-
-export type PostStaffInfoError = PostStaffInfoErrors[keyof PostStaffInfoErrors];
-
-export type PostStaffInfoResponses = {
-    /**
-     * Staff member created successfully
-     */
-    200: {
-        success: true;
-    };
-};
-
-export type PostStaffInfoResponse = PostStaffInfoResponses[keyof PostStaffInfoResponses];
-
-export type PutStaffInfoData = {
-    body?: {
-        firstName?: string;
-        lastName?: string;
-        title?: string;
-        team?: string;
-        emoji?: string;
-        profilePictureUrl?: string;
-        quote?: string;
-        isActive?: boolean;
-        email?: string;
-        staffEmail?: string;
-        school?: string;
-        major?: string;
-        education?: string;
-        graduate?: string;
-        userId?: UserId;
-        staffId: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/staff/info/';
-};
-
-export type PutStaffInfoErrors = {
-    /**
-     * Staff member not found
+     * You have no staff profile for this year yet, use `PUT /staff/me/` to create one
      */
     404: {
         error: 'StaffNotFound';
@@ -6906,18 +6946,66 @@ export type PutStaffInfoErrors = {
     };
 };
 
-export type PutStaffInfoError = PutStaffInfoErrors[keyof PutStaffInfoErrors];
+export type GetStaffMeError = GetStaffMeErrors[keyof GetStaffMeErrors];
 
-export type PutStaffInfoResponses = {
+export type GetStaffMeResponses = {
     /**
-     * Staff member updated successfully
+     * The staff profile
+     */
+    200: StaffInfo;
+};
+
+export type GetStaffMeResponse = GetStaffMeResponses[keyof GetStaffMeResponses];
+
+export type PutStaffMeData = {
+    body?: StaffSelfProfileRequest;
+    path?: never;
+    query?: never;
+    url: '/staff/me/';
+};
+
+export type PutStaffMeResponses = {
+    /**
+     * Staff profile saved successfully
      */
     200: {
         success: true;
     };
 };
 
-export type PutStaffInfoResponse = PutStaffInfoResponses[keyof PutStaffInfoResponses];
+export type PutStaffMeResponse = PutStaffMeResponses[keyof PutStaffMeResponses];
+
+export type PostStaffProfilePictureUploadData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/staff/profile-picture/upload/';
+};
+
+export type PostStaffProfilePictureUploadResponses = {
+    /**
+     * The new id, and the upload url and form fields
+     */
+    200: StaffUpload;
+};
+
+export type PostStaffProfilePictureUploadResponse = PostStaffProfilePictureUploadResponses[keyof PostStaffProfilePictureUploadResponses];
+
+export type PostStaffResumeUploadData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/staff/resume/upload/';
+};
+
+export type PostStaffResumeUploadResponses = {
+    /**
+     * The new id, and the upload url and form fields
+     */
+    200: StaffUpload;
+};
+
+export type PostStaffResumeUploadResponse = PostStaffResumeUploadResponses[keyof PostStaffResumeUploadResponses];
 
 export type PutStaffScanAttendeeData = {
     body?: ScanAttendeeRequest;
@@ -7127,6 +7215,80 @@ export type PostStaffShiftRemoveResponses = {
 };
 
 export type PostStaffShiftRemoveResponse = PostStaffShiftRemoveResponses[keyof PostStaffShiftRemoveResponses];
+
+export type DeleteStaffByUserIdData = {
+    body?: never;
+    path: {
+        userId: UserId;
+    };
+    query?: {
+        /**
+         * The event year to use. Defaults to the current season.
+         */
+        year?: number;
+    };
+    url: '/staff/{userId}/';
+};
+
+export type DeleteStaffByUserIdErrors = {
+    /**
+     * The user has no staff profile for that year
+     */
+    404: {
+        error: 'StaffNotFound';
+        message: 'The specified staff member was not found';
+    };
+};
+
+export type DeleteStaffByUserIdError = DeleteStaffByUserIdErrors[keyof DeleteStaffByUserIdErrors];
+
+export type DeleteStaffByUserIdResponses = {
+    /**
+     * Staff profile deleted successfully
+     */
+    200: {
+        success: true;
+    };
+};
+
+export type DeleteStaffByUserIdResponse = DeleteStaffByUserIdResponses[keyof DeleteStaffByUserIdResponses];
+
+export type PutStaffByUserIdData = {
+    body?: StaffProfileRequest;
+    path: {
+        userId: UserId;
+    };
+    query?: {
+        /**
+         * The event year to use. Defaults to the current season.
+         */
+        year?: number;
+    };
+    url: '/staff/{userId}/';
+};
+
+export type PutStaffByUserIdErrors = {
+    /**
+     * The user has neither an account nor a staff profile
+     */
+    404: {
+        error: 'NotFound';
+        message: 'Failed to find user';
+    };
+};
+
+export type PutStaffByUserIdError = PutStaffByUserIdErrors[keyof PutStaffByUserIdErrors];
+
+export type PutStaffByUserIdResponses = {
+    /**
+     * Staff profile saved successfully
+     */
+    200: {
+        success: true;
+    };
+};
+
+export type PutStaffByUserIdResponse = PutStaffByUserIdResponses[keyof PutStaffByUserIdResponses];
 
 export type GetStatisticData = {
     body?: never;

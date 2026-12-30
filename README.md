@@ -23,6 +23,20 @@ To preview the Admissions UI without a backend, set
 This development-only mode shows sample applicants and disables actions; it
 does not authenticate or access live admissions data.
 
+# Staff profiles
+
+Staff create their profile for the current season on the Staff page. Admins can
+also view, add, edit and delete the profiles of any year there.
+
+Pictures are public at `https://media.hackillinois.org/staff-photos/{id}.webp`. Set
+`NEXT_PUBLIC_MEDIA_URL` to use another host during development. Pictures and resumes are
+uploaded from the browser straight to S3, so the media and resume buckets must allow
+`POST` requests from this site's origin (CORS).
+
+Pictures are cropped, shrunk and saved as WebP in the browser before uploading, which
+also removes metadata such as the location. `util/schools.json` is a copy of
+`modules/schools.json` in the registration site, so update both together.
+
 # Email artwork
 
 The email tab uses `util/email-template.ts` for both its preview and the HTML
