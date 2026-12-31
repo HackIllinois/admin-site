@@ -5,23 +5,17 @@ import { setupClient, useRoles } from "@/util/api-client"
 import { useRouteOpen } from "@/util/routes"
 import { usePathname } from "next/navigation"
 import { ThemeProvider } from "@mui/material/styles"
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google"
 import React, { useCallback, useEffect, useState } from "react"
 import { theme } from "./theme"
 import { localPreviewEnabled } from "@/util/local-preview"
+import "@fontsource/ibm-plex-sans/400.css"
+import "@fontsource/ibm-plex-sans/500.css"
+import "@fontsource/ibm-plex-sans/600.css"
+import "@fontsource/ibm-plex-sans/700.css"
+import "@fontsource/ibm-plex-mono/400.css"
+import "@fontsource/ibm-plex-mono/500.css"
 import "./constants.scss"
 import styles from "./layout.module.scss"
-
-const fontUi = IBM_Plex_Sans({
-    subsets: ["latin"],
-    weight: ["400", "500", "600", "700"],
-    variable: "--font-ui",
-})
-const fontMono = IBM_Plex_Mono({
-    subsets: ["latin"],
-    weight: ["400", "500"],
-    variable: "--font-mono",
-})
 
 const PAGES_TO_HIDE_NAVBAR: RegExp[] = [/^\/events\/[^/]+\/checkin$/]
 
@@ -48,10 +42,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     }, [pathname])
 
     return (
-        <html
-            lang="en"
-            className={`root ${fontUi.variable} ${fontMono.variable}`}
-        >
+        <html lang="en" className="root">
             <link rel="icon" href="./favicon.png" sizes="any" />
             <title>{(routeOpen ? `${routeOpen} - ` : "") + "Admin Site"}</title>
             <body className={styles.body}>
