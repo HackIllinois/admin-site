@@ -334,7 +334,8 @@ export function ReviewPage() {
     const reviewers = reviewerRows(data.reviewers, names, data.myId)
     const assigned = new Set(reviewers.map((r) => r.reviewerId))
     const isAdmin = hasAdminAccess(data.myRoles)
-    const showAi = isAdmin && isScoredReview(myReview)
+    // Once grades are finalized (locked), every admin sees the AI score
+    const showAi = isAdmin && (data.details.locked || isScoredReview(myReview))
     const preview = localPreviewEnabled()
     const finalizedForStaff = data.details.locked && !isAdmin
     const readOnly = preview || finalizedForStaff
