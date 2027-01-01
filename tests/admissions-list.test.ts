@@ -324,6 +324,15 @@ test("AI scores wait for the signed-in admin's saved assessment", () => {
     assert.equal(aiScoreText(applicant, "me"), "")
 })
 
+test("every admin sees the AI score once grades are finalized", () => {
+    const other = review({ reviewerId: "other", name: null, score: 5 })
+    const applicant = row({ aiScore: 4, reviewers: [other], locked: false })
+    assert.equal(aiScoreText(applicant, "me"), "")
+    applicant.locked = true
+    assert.equal(aiScoreText(applicant, "me"), "4")
+    assert.equal(aiScoreText(applicant, undefined), "")
+})
+
 test("the AI graded count includes grades that are still hidden", () => {
     const hidden = row({ aiScore: null, aiGraded: true })
     const pending = row({ aiScore: null, aiGraded: false })

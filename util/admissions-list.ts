@@ -359,11 +359,14 @@ export function reviewerNames(row: Applicant): string {
     return row.reviewers.map((v) => v.name ?? v.reviewerId).join(", ")
 }
 
+// While reviewing, an admin sees the AI score only after saving their own score.
+// Once grades are finalized (locked), every admin sees it.
 export function aiScoreText(
     row: Applicant,
     adminId: string | undefined,
 ): string {
     if (!adminId || row.aiScore == null) return ""
+    if (row.locked) return String(row.aiScore)
     const ownReview = row.reviewers.find((r) => r.reviewerId === adminId)
     return isScoredReview(ownReview) ? String(row.aiScore) : ""
 }
